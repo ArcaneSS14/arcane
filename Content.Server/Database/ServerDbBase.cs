@@ -735,46 +735,17 @@ namespace Content.Server.Database
                 .ToListAsync(cancel);
         }
 
-        public async Task UpdatePlayTimes(IReadOnlyCollection<PlayTimeUpdate> updates)
+        // Arcane-Edit-Start
+        /// <summary>
+        /// Legacy authoritative set API. Ordinary tracking uses ApplyPlayTimeWrites contributions.
+        /// </summary>
+        public Task UpdatePlayTimes(IReadOnlyCollection<PlayTimeUpdate> updates)
         {
-            await using var db = await GetDb();
-
-            // Ideally I would just be able to send a bunch of UPSERT commands, but EFCore is a pile of garbage.
-            // So... In the interest of not making this take forever at high update counts...
-            // Bulk-load play time objects for all players involved.
-            // This allows us to semi-efficiently load all entities we need in a single DB query.
-            // Then we can update & insert without further round-trips to the DB.
-
-            var players = updates.Select(u => u.User.UserId).Distinct().ToArray();
-            var dbTimes = (await db.DbContext.PlayTime
-                    .Where(p => players.Contains(p.PlayerId))
-                    .ToArrayAsync())
-                .GroupBy(p => p.PlayerId)
-                .ToDictionary(g => g.Key, g => g.ToDictionary(p => p.Tracker, p => p));
-
-            foreach (var (user, tracker, time) in updates)
-            {
-                if (dbTimes.TryGetValue(user.UserId, out var userTimes)
-                    && userTimes.TryGetValue(tracker, out var ent))
-                {
-                    // Already have a tracker in the database, update it.
-                    ent.TimeSpent = time;
-                    continue;
-                }
-
-                // No tracker, make a new one.
-                var playTime = new PlayTime
-                {
-                    Tracker = tracker,
-                    PlayerId = user.UserId,
-                    TimeSpent = time
-                };
-
-                db.DbContext.PlayTime.Add(playTime);
-            }
-
-            await db.DbContext.SaveChangesAsync();
+            var operation = Guid.NewGuid();
+            return ApplyPlayTimeWrites(updates.Select(update => new PlayTimeWrite(
+                update.User, update.Tracker, operation, PlayTimeWriteKind.Set, 0, update.Time)).ToArray());
         }
+        // Arcane-Edit-End
 
         #endregion
 

@@ -1016,6 +1016,40 @@ namespace Content.Server.Database.Migrations.Postgres
                     b.ToTable("play_time", (string)null);
                 });
 
+            // Arcane-Start
+            modelBuilder.Entity("Content.Server.Database.PlayTimeReceipt", b =>
+                {
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_id");
+
+                    b.Property<string>("Tracker")
+                        .HasColumnType("text")
+                        .HasColumnName("tracker");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("player_id");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence");
+
+                    b.Property<long>("ValueTicks")
+                        .HasColumnType("bigint")
+                        .HasColumnName("value_ticks");
+
+                    b.HasKey("OperationId", "Tracker")
+                        .HasName("PK_arcane_play_time_receipt");
+
+                    b.ToTable("arcane_play_time_receipt", (string)null);
+                });
+            // Arcane-End
+
             modelBuilder.Entity("Content.Server.Database.Player", b =>
                 {
                     b.Property<int>("Id")

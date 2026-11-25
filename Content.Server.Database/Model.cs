@@ -44,6 +44,7 @@ namespace Content.Server.Database
         public DbSet<ServerBanHit> ServerBanHit { get; set; } = default!;
 
         public DbSet<PlayTime> PlayTime { get; set; } = default!;
+        public DbSet<PlayTimeReceipt> PlayTimeReceipts { get; set; } = default!; // Arcane
         public DbSet<UploadedResourceLog> UploadedResourceLog { get; set; } = default!;
         public DbSet<AdminNote> AdminNotes { get; set; } = null!;
         public DbSet<AdminWatchlist> AdminWatchlists { get; set; } = null!;
@@ -164,6 +165,11 @@ namespace Content.Server.Database
             modelBuilder.Entity<PlayTime>()
                 .HasIndex(v => new { v.PlayerId, Role = v.Tracker })
                 .IsUnique();
+
+            // Arcane-Start
+            modelBuilder.Entity<PlayTimeReceipt>()
+                .HasKey(receipt => new { receipt.OperationId, receipt.Tracker });
+            // Arcane-End
 
             modelBuilder.Entity<AdminLogPlayer>()
                 .HasOne(player => player.Player)
