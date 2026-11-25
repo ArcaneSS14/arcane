@@ -106,6 +106,22 @@ public sealed class PlayTimePersistenceTests
     }
 
     [Test]
+    public async Task ConcurrentSnapshotsOfOneContributionCreateAnUnknownTrackerOnce()
+    {
+        var path = NewFile();
+        var first = CreateDb(path);
+        var second = CreateDb(path);
+        var older = Contribution(Guid.NewGuid(), 1, 10, "FixtureConcurrentCumulative");
+        var newer = older with { Sequence = 2, Value = TimeSpan.FromSeconds(20) };
+        await Task.WhenAll(
+            Task.Run(() => first.ApplyPlayTimeWrites([older])),
+            Task.Run(() => second.ApplyPlayTimeWrites([newer])));
+        await first.ApplyPlayTimeWrites([older, newer]);
+        var times = await CreateDb(path).GetPlayTimes(User.UserId, CancellationToken.None);
+        Assert.That(times.Single(time => time.Tracker == older.Tracker).TimeSpent, Is.EqualTo(TimeSpan.FromSeconds(20)));
+    }
+
+    [Test]
     public async Task OutOfOrderSnapshotsIgnoreOlderSequencesAndRejectConflictsAtomically()
     {
         var path = NewFile();
