@@ -258,11 +258,11 @@ public sealed class LoadoutTests
         var discord = (decimal) DateTime.UtcNow.Ticks;
         var roleId = (decimal) Content.Server._Arcane.DiscordRoles.DiscordRoleIds.All[DiscordRole.SponsorTier2];
         await using (var command = new NpgsqlCommand("""
-            INSERT INTO rmc_discord_accounts(id) VALUES (@discord);
+            INSERT INTO rmc_discord_accounts(rmc_discord_accounts_id) VALUES (@discord);
             INSERT INTO rmc_linked_accounts(player_id, discord_id) VALUES (@player, @discord)
                 ON CONFLICT (player_id) DO UPDATE SET discord_id = EXCLUDED.discord_id;
             INSERT INTO rmc_discord_account_roles(discord_id, role_id) VALUES (@discord, @role);
-            UPDATE rmc_discord_accounts SET roles_updated_at = now() WHERE id = @discord;
+            UPDATE rmc_discord_accounts SET roles_updated_at = now() WHERE rmc_discord_accounts_id = @discord;
             """, sql))
         {
             command.Parameters.AddWithValue("discord", discord);
@@ -311,7 +311,7 @@ public sealed class LoadoutTests
 
         await using (var command = new NpgsqlCommand("""
             DELETE FROM rmc_discord_account_roles WHERE discord_id = @discord AND role_id = @role;
-            UPDATE rmc_discord_accounts SET roles_updated_at = now() WHERE id = @discord;
+            UPDATE rmc_discord_accounts SET roles_updated_at = now() WHERE rmc_discord_accounts_id = @discord;
             """, sql))
         {
             command.Parameters.AddWithValue("discord", discord);
