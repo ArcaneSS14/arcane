@@ -9,6 +9,7 @@ using Robust.Shared.Maths;
 using Content.Client.Humanoid;
 using Content.Shared.Humanoid.Prototypes;
 using Robust.Shared.Prototypes;
+using Robust.Client.GameObjects;
 
 namespace Content.IntegrationTests.Tests._Arcane.Humanoid;
 
@@ -20,6 +21,21 @@ public sealed class SharedHairCompatibilityTest
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
         Assert.That(pair.Client.User, Is.Not.Null, "The client doll requires an initialized lobby client.");
+        await pair.RunTicksSync(5);
+        await pair.Client.WaitAssertion(() =>
+        {
+            var clientEntities = pair.Client.ResolveDependency<IEntityManager>();
+            var species = pair.Client.ResolveDependency<IPrototypeManager>().Index<SpeciesPrototype>("Human");
+            var doll = clientEntities.SpawnEntity(species.DollPrototype, MapCoordinates.Nullspace);
+            Assert.Multiple(() =>
+            {
+                Assert.That(clientEntities.HasComponent<TransformComponent>(doll), Is.True);
+                Assert.That(clientEntities.HasComponent<HumanoidAppearanceComponent>(doll), Is.True);
+                Assert.That(clientEntities.HasComponent<SpriteComponent>(doll), Is.True);
+            });
+            clientEntities.DeleteEntity(doll);
+        });
+        TestContext.Progress.WriteLine("OLD_CLIENT_DOLL_SETUP_SMOKE_OK");
         var server = pair.Server;
         var map = await pair.CreateTestMap();
         var entities = server.ResolveDependency<IEntityManager>();
