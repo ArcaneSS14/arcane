@@ -155,7 +155,7 @@ public sealed class LoadoutTests
 
         void CheckSpawn(bool sponsorExpected)
         {
-            var current = preferences.GetPreferences(session.UserId).SelectedCharacter;
+            var current = (HumanoidCharacterProfile) preferences.GetPreferences(session.UserId).SelectedCharacter;
             var mob = entMan.System<StationSpawningSystem>().SpawnPlayerMob(testMap.GridCoords,
                 job: "Bartender", current, station: null);
             try
