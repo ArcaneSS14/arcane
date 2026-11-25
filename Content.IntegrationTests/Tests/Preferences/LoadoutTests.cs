@@ -151,7 +151,7 @@ public sealed class LoadoutTests
         var selected = new RoleLoadout("JobBartender");
         selected.SelectedLoadouts["BartenderJumpsuit"] = [new Loadout { Prototype = "BartenderPatron" }];
         var profile = new HumanoidCharacterProfile().WithLoadout(selected);
-        var staleProfile = profile.Clone();
+        var staleProfile = profile.WithLoadout(selected);
         Task saved = Task.CompletedTask;
         await server.WaitPost(() => saved = preferences.SetProfile(session.UserId, 0, profile));
         await CompleteOnServer(saved);
@@ -197,6 +197,8 @@ public sealed class LoadoutTests
         await client.WaitAssertion(() =>
             Assert.That(clientRoles.HasRole(client.Session!, DiscordRole.SponsorTier2), Is.False));
 
+        Assert.That(staleProfile.Loadouts["JobBartender"].SelectedLoadouts["BartenderJumpsuit"]
+            .Any(item => item.Prototype == "BartenderPatron"), Is.True, "Replay must retain the original sponsor selection.");
         await server.WaitPost(() => saved = preferences.SetProfile(session.UserId, 0, staleProfile));
         await CompleteOnServer(saved);
         await server.WaitAssertion(() =>
