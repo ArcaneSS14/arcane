@@ -106,9 +106,10 @@ public sealed class SharedSizeCompatibilityProbeTest
         var humanoid = entities.GetComponent<HumanoidAppearanceComponent>(human);
         var fixtures = entities.GetComponent<FixturesComponent>(human);
         return new AxisSnapshot(humanoid.Height, humanoid.Width,
-            fixtures.Fixtures.ToDictionary(pair => pair.Key, pair => pair.Value.Shape.Radius));
+            fixtures.Fixtures.ToDictionary(pair => pair.Key, pair => pair.Value.Shape.Radius),
+            fixtures.Fixtures.ToDictionary(pair => pair.Key, pair => pair.Value.Shape.ShapeType.ToString()));
     }
 
-    private sealed record AxisSnapshot(float Height, float Width, Dictionary<string, float> Radii);
+    private sealed record AxisSnapshot(float Height, float Width, Dictionary<string, float> Radii, Dictionary<string, string> Shapes);
 }
 // Arcane-End
