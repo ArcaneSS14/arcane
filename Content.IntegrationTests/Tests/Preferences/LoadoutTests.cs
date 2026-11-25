@@ -3,6 +3,9 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using Npgsql;
+using Robust.Shared.Configuration;
+using Content.Shared.CCVar;
 using Content.Server.Database;
 using Content.Server.Preferences.Managers;
 using Content.Shared._Arcane.DiscordRoles;
@@ -204,6 +207,137 @@ public sealed class LoadoutTests
                 .Any(item => item.Prototype == "BartenderPatron"), Is.False);
             CheckSpawn(false);
         });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    [Explicit]
+    public async Task PostgresRoleNotificationRevokesLiveRightsAfterStaleProfileSave()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings
+        {
+            Connected = true,
+            Fresh = true,
+            Dirty = true,
+            Destructive = true,
+        });
+        var server = pair.Server;
+        var client = pair.Client;
+        var connectionString = Environment.GetEnvironmentVariable("ARCANE_TEST_SPONSOR_POSTGRES");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            Assert.Ignore("Set ARCANE_TEST_SPONSOR_POSTGRES to the local temporary sponsor fixture.");
+        var target = new NpgsqlConnectionStringBuilder(connectionString);
+        Assert.That(target.Host, Is.EqualTo("127.0.0.1"));
+        Assert.That(target.Database, Does.StartWith("arcane_sponsor_"));
+        var db = server.ResolveDependency<IServerDbManager>();
+        var roles = server.ResolveDependency<ServerDiscordRoleManager>();
+        var clientRoles = client.ResolveDependency<ClientDiscordRoleManager>();
+        var connection = server.ResolveDependency<Content.Server.Connection.IConnectionManager>();
+        var session = pair.Player!;
+        await server.WaitPost(() =>
+        {
+            db.Shutdown();
+            var cfg = server.ResolveDependency<IConfigurationManager>();
+            cfg.SetCVar(CCVars.DatabaseEngine, "postgres");
+            cfg.SetCVar(CCVars.DatabaseSynchronous, false);
+            cfg.SetCVar(CCVars.DatabasePgHost, target.Host);
+            cfg.SetCVar(CCVars.DatabasePgPort, target.Port);
+            cfg.SetCVar(CCVars.DatabasePgDatabase, target.Database!);
+            cfg.SetCVar(CCVars.DatabasePgUsername, target.Username!);
+            cfg.SetCVar(CCVars.DatabasePgPassword, target.Password!);
+            db.Init();
+        });
+        await db.UpdatePlayerRecordAsync(session.UserId, session.Name, System.Net.IPAddress.Loopback, null);
+        var profile = new HumanoidCharacterProfile();
+        if (await db.GetPlayerPreferencesAsync(session.UserId, default) == null)
+            await db.InitPrefsAsync(session.UserId, profile, default);
+        await using var sql = new NpgsqlConnection(connectionString);
+        await sql.OpenAsync();
+        var discord = (decimal) DateTime.UtcNow.Ticks;
+        var roleId = (decimal) Content.Server._Arcane.DiscordRoles.DiscordRoleIds.All[DiscordRole.SponsorTier2];
+        await using (var command = new NpgsqlCommand("""
+            INSERT INTO rmc_discord_accounts(id) VALUES (@discord);
+            INSERT INTO rmc_linked_accounts(player_id, discord_id) VALUES (@player, @discord)
+                ON CONFLICT (player_id) DO UPDATE SET discord_id = EXCLUDED.discord_id;
+            INSERT INTO rmc_discord_account_roles(discord_id, role_id) VALUES (@discord, @role);
+            UPDATE rmc_discord_accounts SET roles_updated_at = now() WHERE id = @discord;
+            """, sql))
+        {
+            command.Parameters.AddWithValue("discord", discord);
+            command.Parameters.AddWithValue("player", session.UserId.UserId);
+            command.Parameters.AddWithValue("role", roleId);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        async Task CheckPriority(bool expected)
+        {
+            Task<bool> check = Task.FromResult(!expected);
+            await server.WaitPost(() => check = connection.HasPrivilegedJoin(session));
+            var timeout = Stopwatch.StartNew();
+            while (!check.IsCompleted && timeout.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                await pair.RunTicksSync(5);
+                await Task.Delay(20);
+            }
+            Assert.That(check.IsCompleted, Is.True, "The live priority check must finish on the server thread.");
+            Assert.That(await check, Is.EqualTo(expected));
+        }
+
+        async Task NotifyAndWait(bool expected)
+        {
+            var timeout = Stopwatch.StartNew();
+            while (timeout.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                await db.SendNotification(new DatabaseNotification
+                {
+                    Channel = DiscordRoleConstants.UpdatedNotificationChannel,
+                    Payload = session.UserId.ToString(),
+                });
+                await pair.RunTicksSync(5);
+                var matching = false;
+                await server.WaitPost(() => matching = roles.HasRole(session, DiscordRole.SponsorTier2) == expected);
+                if (matching)
+                    return;
+                await Task.Delay(20);
+            }
+            Assert.Fail($"Discord role notification did not reach the live role manager (expected {expected}).");
+        }
+        await NotifyAndWait(true);
+        await pair.RunTicksSync(10);
+        await CheckPriority(true);
+        await client.WaitAssertion(() => Assert.That(clientRoles.HasRole(client.Session!, DiscordRole.SponsorTier2), Is.True));
+
+        await using (var command = new NpgsqlCommand("""
+            DELETE FROM rmc_discord_account_roles WHERE discord_id = @discord AND role_id = @role;
+            UPDATE rmc_discord_accounts SET roles_updated_at = now() WHERE id = @discord;
+            """, sql))
+        {
+            command.Parameters.AddWithValue("discord", discord);
+            command.Parameters.AddWithValue("role", roleId);
+            await command.ExecuteNonQueryAsync();
+        }
+        await NotifyAndWait(false);
+        await pair.RunTicksSync(10);
+        await CheckPriority(false);
+        await client.WaitAssertion(() => Assert.That(clientRoles.HasRole(client.Session!, DiscordRole.SponsorTier2), Is.False));
+
+        await db.SaveCharacterSlotAsync(session.UserId, profile, 0);
+        Task reload = Task.CompletedTask;
+        await server.WaitPost(() => reload = roles.ReloadRoles(session));
+        var reloadTimeout = Stopwatch.StartNew();
+        while (!reload.IsCompleted && reloadTimeout.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            await pair.RunTicksSync(5);
+            await Task.Delay(20);
+        }
+        Assert.That(reload.IsCompleted, Is.True, "The role reload must finish on the server thread.");
+        await reload;
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(roles.HasRole(session, DiscordRole.SponsorTier2), Is.False);
+        });
+        await CheckPriority(false);
+        Assert.That(await db.GetDiscordRoleIds(session.UserId, default), Is.Empty);
         await pair.CleanReturnAsync();
     }
 
