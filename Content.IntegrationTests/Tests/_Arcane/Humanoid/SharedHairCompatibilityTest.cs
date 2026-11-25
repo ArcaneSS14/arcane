@@ -6,6 +6,9 @@ using Content.Shared.Preferences;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
+using Content.Client.Humanoid;
+using Content.Shared.Humanoid.Prototypes;
+using Robust.Shared.Prototypes;
 
 namespace Content.IntegrationTests.Tests._Arcane.Humanoid;
 
@@ -21,11 +24,12 @@ public sealed class SharedHairCompatibilityTest
         var entities = server.ResolveDependency<IEntityManager>();
         var appearanceSystem = entities.System<SharedHumanoidAppearanceSystem>();
         EntityUid human = default;
+        HumanoidCharacterProfile profile = null!;
 
         await server.WaitAssertion(() =>
         {
             human = entities.SpawnEntity("MobHuman", map.GridCoords);
-            var profile = HumanoidCharacterProfile.DefaultWithSpecies("Human");
+            profile = HumanoidCharacterProfile.DefaultWithSpecies("Human");
             var appearance = profile.Appearance
                 .WithHairStyleName("HumanHairAfro2").WithHairColor(Color.FromHex("#123456"))
                 .WithFacialHairStyleName("HumanFacialHairFullbeard").WithFacialHairColor(Color.FromHex("#ABCDEF"))
@@ -51,6 +55,23 @@ public sealed class SharedHairCompatibilityTest
             });
         });
         await pair.RunTicksSync(5);
+        await pair.Client.WaitAssertion(() =>
+        {
+            var clientEntities = pair.Client.ResolveDependency<IEntityManager>();
+            var species = pair.Client.ResolveDependency<IPrototypeManager>().Index<SpeciesPrototype>(profile.Species);
+            var doll = clientEntities.SpawnEntity(species.DollPrototype, MapCoordinates.Nullspace);
+            clientEntities.System<HumanoidAppearanceSystem>().LoadProfile(doll, profile);
+            var loaded = clientEntities.GetComponent<HumanoidAppearanceComponent>(doll).MarkingSet.Markings;
+            Assert.Multiple(() =>
+            {
+                Assert.That(loaded[MarkingCategories.Hair].Single().MarkingId, Is.EqualTo("HumanHairAfro2"));
+                Assert.That(loaded[MarkingCategories.Hair].Single().MarkingColors[0], Is.EqualTo(Color.FromHex("#123456")));
+                Assert.That(loaded[MarkingCategories.FacialHair].Single().MarkingId, Is.EqualTo("HumanFacialHairFullbeard"));
+                Assert.That(loaded[MarkingCategories.FacialHair].Single().MarkingColors[0], Is.EqualTo(Color.FromHex("#ABCDEF")));
+                Assert.That(profile.Appearance.Markings.Any(marking => marking.MarkingId == "FixtureUnknownMarking"), Is.True);
+            });
+            clientEntities.DeleteEntity(doll);
+        });
         await server.WaitPost(() => entities.System<SharedMapSystem>().DeleteMap(map.MapId));
         await pair.CleanReturnAsync();
     }
