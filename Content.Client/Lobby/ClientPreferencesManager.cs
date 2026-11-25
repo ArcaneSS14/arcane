@@ -107,9 +107,14 @@ namespace Content.Client.Lobby
         {
             var characters = Preferences.Characters.Where(p => p.Key != slot);
             Preferences = Preferences.WithCharacters(characters); // Orion-Edit
+            // Arcane-Start
+            var baselineToken = _profileSaveTokens.GetValueOrDefault(slot);
+            _profileSaveTokens.Remove(slot);
+            // Arcane-End
             var msg = new MsgDeleteCharacter
             {
-                Slot = slot
+                Slot = slot, // Arcane-Edit: Slot = slot > Slot = slot,
+                BaselineToken = baselineToken // Arcane
             };
             _netManager.ClientSendMessage(msg);
         }

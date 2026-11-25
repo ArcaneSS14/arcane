@@ -46,6 +46,7 @@ namespace Content.Server.Database
         // Arcane-Start
         Task<ProfileEditingData?> GetProfileEditingDataAsync(NetUserId userId, CancellationToken cancel = default);
         Task<ProfileSaveOutcome> TrySaveCharacterSlotAsync(NetUserId userId, HumanoidCharacterProfile profile, int slot, ProfileEditBaseline? baseline);
+        Task<ProfileSaveOutcome> TryDeleteCharacterSlotAsync(NetUserId userId, int slot, ProfileEditBaseline baseline);
         // Arcane-End
 
         Task SaveAdminOOCColorAsync(NetUserId userId, Color color);
@@ -524,6 +525,14 @@ namespace Content.Server.Database
             DbWriteOpsMetric.Inc();
             return RunDbCommand(() => _db.SaveCharacterSlotAsync(userId, profile, slot));
         }
+
+        // Arcane-Start
+        public Task<ProfileSaveOutcome> TryDeleteCharacterSlotAsync(NetUserId userId, int slot, ProfileEditBaseline baseline)
+        {
+            DbWriteOpsMetric.Inc();
+            return RunDbCommand(() => _db.TryDeleteCharacterSlotAsync(userId, slot, baseline));
+        }
+        // Arcane-End
 
         public Task DeleteSlotAndSetSelectedIndex(NetUserId userId, int deleteSlot, int newSlot)
         {

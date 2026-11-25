@@ -29,7 +29,7 @@ public sealed partial class ServerPreferencesManager
             if (profile is not HumanoidCharacterProfile humanoid || !data.StoredProfiles.TryGetValue(slot, out var stored))
                 continue;
             var token = Guid.NewGuid();
-            data.Baselines.Add(token, new ProfileSaveSnapshot(slot, ProfileEditBaseline.FromPresented(stored, humanoid, slot)));
+            data.Baselines.Add(token, new ProfileSaveSnapshot(slot, ProfileEditBaseline.FromPresented(stored, humanoid, slot, data.StoredVersions.GetValueOrDefault(slot))));
             data.CurrentTokens.Add(slot, token);
         }
     }
@@ -87,6 +87,7 @@ public sealed partial class ServerPreferencesManager
             if (accepted && data.Prefs.Characters.ContainsKey(slot))
                 data.Prefs = data.Prefs.WithSlot(slot);
             data.StoredProfiles = editing.Profiles;
+            data.StoredVersions = editing.Versions;
             CaptureEditorBaselines(data, recognized ? token : Guid.Empty);
             SendEditorPreferences(session, data);
             if (outcome == ProfileSaveOutcome.Saved && data.Prefs.Characters.TryGetValue(slot, out var saved))
@@ -97,6 +98,54 @@ public sealed partial class ServerPreferencesManager
             {
                 _profileChat.DispatchServerMessage(session, Loc.GetString("profile-save-concurrent-edit"));
             }
+        }
+        finally
+        {
+            data.SaveLock.Release();
+        }
+    }
+
+    private async Task DeleteProfileAsync(NetUserId userId, int slot, Guid token)
+    {
+        if (!_cachedPlayerPrefs.TryGetValue(userId, out var data) || !data.PrefsLoaded
+            || slot < 0 || slot >= MaxCharacterSlots)
+            return;
+        await data.SaveLock.WaitAsync();
+        try
+        {
+            if (!_cachedPlayerPrefs.TryGetValue(userId, out var attached) || attached != data)
+                return;
+            var session = _playerManager.GetSessionById(userId);
+            if (!ShouldStorePrefs(session.Channel.AuthType))
+            {
+                var prefs = data.Prefs!;
+                if (!prefs.Characters.ContainsKey(slot) || prefs.Characters.Count <= 1)
+                    return;
+                var selected = prefs.SelectedCharacterIndex == slot
+                    ? prefs.Characters.Keys.First(index => index != slot)
+                    : prefs.SelectedCharacterIndex;
+                var characters = new Dictionary<int, ICharacterProfile>(prefs.Characters);
+                characters.Remove(slot);
+                data.Prefs = prefs.WithCharacters(characters).WithSlot(selected);
+                SendEditorPreferences(session, data);
+                return;
+            }
+
+            var recognized = data.Baselines.TryGetValue(token, out var snapshot) && snapshot.Slot == slot;
+            var outcome = recognized
+                ? await _db.TryDeleteCharacterSlotAsync(userId, slot, snapshot!.Baseline)
+                : ProfileSaveOutcome.Conflict;
+            var editing = await _db.GetProfileEditingDataAsync(userId);
+            if (!_cachedPlayerPrefs.TryGetValue(userId, out attached) || attached != data || editing == null
+                || !_playerManager.TryGetSessionById(userId, out var currentSession) || currentSession != session)
+                return;
+            data.Prefs = SanitizePreferences(session, editing.Preferences, _dependencies);
+            data.StoredProfiles = editing.Profiles;
+            data.StoredVersions = editing.Versions;
+            CaptureEditorBaselines(data, recognized ? token : Guid.Empty);
+            SendEditorPreferences(session, data);
+            if (outcome == ProfileSaveOutcome.Conflict)
+                _profileChat.DispatchServerMessage(session, Loc.GetString("profile-save-concurrent-edit"));
         }
         finally
         {

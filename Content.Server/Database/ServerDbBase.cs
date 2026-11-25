@@ -95,8 +95,9 @@ namespace Content.Server.Database
                 new ProtoId<CustomGhostPrototype>(prefs.GhostId),
                 constructionFavorites);
             // Arcane-Start
+            var versions = await GetProfileVersionsAsync(db.DbContext, prefs.Id, cancel);
             await transaction.CommitAsync(cancel);
-            return new ProfileEditingData(result, prefs.Profiles.ToDictionary(profile => profile.Slot));
+            return new ProfileEditingData(result, prefs.Profiles.ToDictionary(profile => profile.Slot), versions);
             // Arcane-End
         }
 

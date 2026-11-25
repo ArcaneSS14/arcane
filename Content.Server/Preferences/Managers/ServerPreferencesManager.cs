@@ -128,65 +128,12 @@ namespace Content.Server.Preferences.Managers
                 await _db.SaveConstructionFavoritesAsync(userId, favorites);
         }
 
+        // Arcane-Edit-Start: refresh editor baselines only after deleting the stored slot
         private async void HandleDeleteCharacterMessage(MsgDeleteCharacter message)
         {
-            var slot = message.Slot;
-            var userId = message.MsgChannel.UserId;
-
-            if (!_cachedPlayerPrefs.TryGetValue(userId, out var prefsData) || !prefsData.PrefsLoaded)
-            {
-                Logger.WarningS("prefs", $"User {userId} tried to modify preferences before they loaded.");
-                return;
-            }
-
-            if (slot < 0 || slot >= MaxCharacterSlots)
-            {
-                return;
-            }
-
-            var curPrefs = prefsData.Prefs!;
-
-            // If they try to delete the slot they have selected then we switch to another one.
-            // Of course, that's only if they HAVE another slot.
-            int? nextSlot = null;
-            if (curPrefs.SelectedCharacterIndex == slot)
-            {
-                // That ! on the end is because Rider doesn't like .NET 5.
-                var (ns, profile) = curPrefs.Characters.FirstOrDefault(p => p.Key != message.Slot)!;
-                if (profile == null)
-                {
-                    // Only slot left, can't delete.
-                    return;
-                }
-
-                nextSlot = ns;
-            }
-
-            var arr = new Dictionary<int, ICharacterProfile>(curPrefs.Characters);
-            arr.Remove(slot);
-
-            // Orion-Edit-Start
-            prefsData.Prefs = new PlayerPreferences(
-                arr,
-                nextSlot ?? curPrefs.SelectedCharacterIndex,
-                curPrefs.AdminOOCColor,
-                curPrefs.CustomGhost,
-                curPrefs.ConstructionFavorites
-            );
-            // Orion-Edit-End
-
-            if (ShouldStorePrefs(message.MsgChannel.AuthType))
-            {
-                if (nextSlot != null)
-                {
-                    await _db.DeleteSlotAndSetSelectedIndex(userId, slot, nextSlot.Value);
-                }
-                else
-                {
-                    await _db.SaveCharacterSlotAsync(userId, null, slot);
-                }
-            }
+            await DeleteProfileAsync(message.MsgChannel.UserId, message.Slot, message.BaselineToken);
         }
+        // Arcane-Edit-End
 
         private async void HandleUpdateConstructionFavoritesMessage(MsgUpdateConstructionFavorites message)
         {
@@ -265,6 +212,7 @@ namespace Content.Server.Preferences.Managers
                     }
                     prefsData.Prefs = editing!.Preferences;
                     prefsData.StoredProfiles = editing.Profiles;
+                    prefsData.StoredVersions = editing.Versions; // Arcane
                     // Arcane-End
                 }
             }
@@ -397,6 +345,7 @@ namespace Content.Server.Preferences.Managers
             public PlayerPreferences? Prefs;
             // Arcane-Start
             public IReadOnlyDictionary<int, Profile> StoredProfiles = new Dictionary<int, Profile>();
+            public IReadOnlyDictionary<int, string> StoredVersions = new Dictionary<int, string>();
             public readonly Dictionary<Guid, ProfileSaveSnapshot> Baselines = new();
             public readonly Dictionary<int, Guid> CurrentTokens = new();
             public readonly SemaphoreSlim SaveLock = new(1, 1);

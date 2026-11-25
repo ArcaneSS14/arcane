@@ -2,6 +2,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Content.Shared.Humanoid.Markings;
 
 namespace Content.Server.Database;
 
@@ -33,6 +34,76 @@ internal sealed class ProfileEditMerger
     {
         var merger = new ProfileEditMerger(context, current, baseline, proposed);
         merger.Apply();
+    }
+
+    public static bool StoredMatches(Profile left, Profile right)
+    {
+        return left.CharacterName == right.CharacterName
+            && left.FlavorText == right.FlavorText
+            && left.OOCFlavorText == right.OOCFlavorText
+            && left.CharacterFlavorText == right.CharacterFlavorText
+            && left.GreenFlavorText == right.GreenFlavorText
+            && left.YellowFlavorText == right.YellowFlavorText
+            && left.RedFlavorText == right.RedFlavorText
+            && left.TagsFlavorText == right.TagsFlavorText
+            && left.LinksFlavorText == right.LinksFlavorText
+            && left.NSFWFlavorText == right.NSFWFlavorText
+            && left.NSFWOOCFlavorText == right.NSFWOOCFlavorText
+            && left.NSFWLinksFlavorText == right.NSFWLinksFlavorText
+            && left.NSFWTagsFlavorText == right.NSFWTagsFlavorText
+            && left.Age == right.Age
+            && left.Sex == right.Sex
+            && left.Gender == right.Gender
+            && left.Species == right.Species
+            && left.CustomSpeciesName == right.CustomSpeciesName
+            && left.Height == right.Height
+            && left.Width == right.Width
+            && left.Voice == right.Voice
+            && left.BarkVoice == right.BarkVoice
+            && left.ErpPreference == right.ErpPreference
+            && left.EarsAboveHair == right.EarsAboveHair
+            && left.HairName == right.HairName
+            && left.HairColor == right.HairColor
+            && left.HairGradientEnabled == right.HairGradientEnabled
+            && left.HairGradientData == right.HairGradientData
+            && left.FacialHairName == right.FacialHairName
+            && left.FacialHairColor == right.FacialHairColor
+            && left.EyeColor == right.EyeColor
+            && left.SkinColor == right.SkinColor
+            && left.SpawnPriority == right.SpawnPriority
+            && left.PreferenceUnavailable == right.PreferenceUnavailable
+            && SameDocument(left.Markings, right.Markings)
+            && left.Jobs.Select(row => (row.JobName, row.Priority)).Order().SequenceEqual(right.Jobs.Select(row => (row.JobName, row.Priority)).Order())
+            && left.Antags.Select(row => row.AntagName).Order().SequenceEqual(right.Antags.Select(row => row.AntagName).Order())
+            && left.Traits.Select(row => row.TraitName).Order().SequenceEqual(right.Traits.Select(row => row.TraitName).Order())
+            && left.AltTitles.Select(row => (row.RoleName, row.AlternateTitle)).Order().SequenceEqual(right.AltTitles.Select(row => (row.RoleName, row.AlternateTitle)).Order())
+            && SameLoadouts(left.Loadouts, right.Loadouts);
+    }
+
+    private static bool SameDocument(JsonDocument? left, JsonDocument? right)
+    {
+        return left == null || right == null
+            ? left == null && right == null
+            : JsonElement.DeepEquals(left.RootElement, right.RootElement);
+    }
+
+    private static bool SameLoadouts(List<ProfileRoleLoadout> left, List<ProfileRoleLoadout> right)
+    {
+        if (left.Count != right.Count)
+            return false;
+        var pairs = left.OrderBy(role => role.RoleName).Zip(right.OrderBy(role => role.RoleName));
+        foreach (var (a, b) in pairs)
+        {
+            if (a.RoleName != b.RoleName || a.EntityName != b.EntityName || a.Groups.Count != b.Groups.Count)
+                return false;
+            foreach (var (aGroup, bGroup) in a.Groups.OrderBy(group => group.GroupName).Zip(b.Groups.OrderBy(group => group.GroupName)))
+            {
+                if (aGroup.GroupName != bGroup.GroupName
+                    || !aGroup.Loadouts.Select(item => item.LoadoutName).Order().SequenceEqual(bGroup.Loadouts.Select(item => item.LoadoutName).Order()))
+                    return false;
+            }
+        }
+        return true;
     }
 
     private void Apply()
@@ -167,21 +238,97 @@ internal sealed class ProfileEditMerger
         var oldOrder = stored.Select(MarkingId).Where(visibleIds.Contains).ToList();
         var currentOrder = current.Select(MarkingId).Where(visibleIds.Contains).ToList();
         var desiredOrder = desired.Select(MarkingId).ToList();
-        if (!shown.Select(MarkingId).SequenceEqual(desiredOrder)
-            && !currentOrder.SequenceEqual(oldOrder) && !currentOrder.SequenceEqual(desiredOrder))
+        var orderChanged = !shown.Select(MarkingId).SequenceEqual(desiredOrder);
+        if (orderChanged && (HasDuplicateVisibleMarkings(stored, visibleIds, MarkingId)
+            || HasDuplicateVisibleMarkings(current, visibleIds, MarkingId)
+            || HasDuplicateVisibleMarkings(shown, visibleIds, MarkingId)
+            || HasDuplicateVisibleMarkings(desired, visibleIds, MarkingId)
+            || !currentOrder.SequenceEqual(oldOrder) && !currentOrder.SequenceEqual(desiredOrder)))
             throw new ProfileEditConflictException();
 
-        Rows(current, stored, shown, desired, MarkingId, marking => marking);
-        var mergedIndex = Index(current, MarkingId);
-        var ordered = desiredOrder.Distinct().Where(mergedIndex.ContainsKey).Select(id => mergedIndex[id]).ToArray();
-        var next = 0;
-        for (var i = 0; i < current.Count; i++)
+        MergeMarkingOccurrences(current, stored, shown, desired, MarkingId, SameFlatMarking);
+        if (!shown.Select(MarkingId).SequenceEqual(desiredOrder))
         {
-            if (visibleIds.Contains(MarkingId(current[i])) && next < ordered.Length)
-                current[i] = ordered[next++];
+            var mergedIndex = Index(current, MarkingId);
+            var ordered = desiredOrder.Distinct().Where(mergedIndex.ContainsKey).Select(id => mergedIndex[id]).ToArray();
+            var next = 0;
+            for (var i = 0; i < current.Count; i++)
+            {
+                if (visibleIds.Contains(MarkingId(current[i])) && next < ordered.Length)
+                    current[i] = ordered[next++];
+            }
         }
         if (!current.SequenceEqual(before))
             _current.Markings = JsonSerializer.SerializeToDocument(current);
+    }
+
+    private static bool SameFlatMarking(string left, string right)
+    {
+        return left == right || Marking.ParseFromDbString(left) is { } oldMarking
+            && Marking.ParseFromDbString(right) is { } newMarking && oldMarking.Equals(newMarking);
+    }
+
+    private static bool HasDuplicateVisibleMarkings<T>(IEnumerable<T> markings, HashSet<string> visibleIds,
+        Func<T, string> id)
+    {
+        return markings.Where(marking => visibleIds.Contains(id(marking))).GroupBy(id).Any(group => group.Count() > 1);
+    }
+
+    /// <summary>
+    /// A marking ID can occur more than once. Match an edited occurrence by its
+    /// complete old value; do not collapse another organ's or hidden occurrence.
+    /// Ambiguous occurrence changes are rejected instead of choosing an entry.
+    /// </summary>
+    private static void MergeMarkingOccurrences<T>(List<T> current, IReadOnlyList<T> stored,
+        IReadOnlyList<T> shown, IReadOnlyList<T> desired, Func<T, string> id, Func<T, T, bool> equal)
+    {
+        bool Same(IReadOnlyList<T> left, IReadOnlyList<T> right)
+            => left.Count == right.Count && left.Zip(right).All(pair => equal(pair.First, pair.Second));
+
+        foreach (var key in shown.Concat(desired).Select(id).Distinct())
+        {
+            var shownGroup = shown.Where(marking => id(marking) == key).ToList();
+            var desiredGroup = desired.Where(marking => id(marking) == key).ToList();
+            if (Same(shownGroup, desiredGroup))
+                continue;
+            var oldGroup = stored.Where(marking => id(marking) == key).ToList();
+            var currentGroup = current.Where(marking => id(marking) == key).ToList();
+            if (shownGroup.Count <= 1 && desiredGroup.Count <= 1 && oldGroup.Count <= 1 && currentGroup.Count <= 1)
+            {
+                if (!Same(currentGroup, oldGroup) && !Same(currentGroup, desiredGroup))
+                    throw new ProfileEditConflictException();
+                if (Same(currentGroup, desiredGroup))
+                    continue;
+                var position = current.FindIndex(marking => id(marking) == key);
+                current.RemoveAll(marking => id(marking) == key);
+                if (desiredGroup.Count > 0)
+                    current.Insert(position < 0 ? current.Count : position, desiredGroup[0]);
+                continue;
+            }
+
+            if (shownGroup.Count != desiredGroup.Count)
+                throw new ProfileEditConflictException();
+            for (var i = 0; i < shownGroup.Count; i++)
+            {
+                var previous = shownGroup[i];
+                var proposed = desiredGroup[i];
+                if (equal(previous, proposed))
+                    continue;
+                if (oldGroup.Count(marking => equal(marking, previous)) != 1)
+                    throw new ProfileEditConflictException();
+                var matching = Enumerable.Range(0, current.Count)
+                    .Where(index => id(current[index]) == key && equal(current[index], previous)).ToArray();
+                if (matching.Length == 1)
+                {
+                    current[matching[0]] = proposed;
+                    continue;
+                }
+                if (matching.Length == 0 && !oldGroup.Any(marking => equal(marking, proposed))
+                    && current.Count(marking => id(marking) == key && equal(marking, proposed)) == 1)
+                    continue; // The original request already committed this occurrence.
+                throw new ProfileEditConflictException();
+            }
+        }
     }
 
     private void MergeLoadouts()

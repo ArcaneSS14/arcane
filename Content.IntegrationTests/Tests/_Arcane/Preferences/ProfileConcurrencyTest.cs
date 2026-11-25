@@ -2,6 +2,7 @@ using Content.Client.Lobby;
 using Content.Server.Database;
 using Content.Server.Preferences.Managers;
 using Content.Shared.Preferences;
+using Robust.Shared.Network;
 
 namespace Content.IntegrationTests.Tests._Arcane.Preferences;
 
@@ -67,6 +68,13 @@ public sealed class ProfileConcurrencyTest
                 Assert.That(stored!.Characters[0].MemberwiseEquals(accepted), Is.True);
                 Assert.That(savedEvents, Is.EqualTo(1), "A rejected save must not report a successful profile save.");
             });
+            await client.WaitPost(() => client.Resolve<IClientNetManager>().ClientSendMessage(new MsgUpdateCharacter
+            {
+                Slot = 0, Profile = accepted.WithName("Unrecognized Token Candidate"), BaselineToken = Guid.NewGuid(),
+            }));
+            await pair.RunTicksSync(10);
+            Assert.That(((HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0]).Name, Is.EqualTo(accepted.Name));
+
         }
         finally
         {
@@ -75,4 +83,35 @@ public sealed class ProfileConcurrencyTest
 
         await pair.CleanReturnAsync();
     }
+
+    [Test]
+    public async Task StaleDeleteRetainsConcurrentEditAndRequiresFreshIntent()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
+        var client = pair.Client;
+        var user = client.User!.Value;
+        var preferences = client.Resolve<IClientPreferencesManager>();
+        var database = pair.Server.Resolve<IServerDbManager>();
+        await client.WaitPost(() => preferences.CreateCharacter(
+            ((HumanoidCharacterProfile) preferences.Preferences.Characters[0]).WithName("Fictional Delete Fixture")));
+        await pair.RunTicksSync(10);
+        Assert.That(preferences.Preferences.Characters.ContainsKey(1), Is.True);
+        var held = (HumanoidCharacterProfile) preferences.Preferences.Characters[1];
+        var accepted = held.WithOOCFlavorText("An accepted edit after the delete baseline.");
+        await database.SaveCharacterSlotAsync(user, accepted, 1);
+        await client.WaitPost(() => preferences.DeleteCharacter(1));
+        await pair.RunTicksSync(10);
+        var stored = await database.GetPlayerPreferencesAsync(user, default);
+        Assert.That(stored!.Characters.ContainsKey(1), Is.True,
+            "A stale delete must retain the concurrently edited character slot.");
+        Assert.That(((HumanoidCharacterProfile) stored.Characters[1]).OocFlavorText, Is.EqualTo(accepted.OocFlavorText));
+        await PoolManager.WaitUntil(client, () => preferences.Preferences.Characters.ContainsKey(1));
+        Assert.That(((HumanoidCharacterProfile) preferences.Preferences.Characters[1]).OocFlavorText, Is.EqualTo(accepted.OocFlavorText));
+        await client.WaitPost(() => preferences.DeleteCharacter(1));
+        await pair.RunTicksSync(10);
+        stored = await database.GetPlayerPreferencesAsync(user, default);
+        Assert.That(stored!.Characters.ContainsKey(1), Is.False, "A fresh delete intent must be accepted.");
+        await pair.CleanReturnAsync();
+    }
+
 }
