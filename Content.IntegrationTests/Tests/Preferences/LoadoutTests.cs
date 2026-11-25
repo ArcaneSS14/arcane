@@ -343,4 +343,182 @@ public sealed class LoadoutTests
         await pair.CleanReturnAsync();
     }
 
+    [Test]
+    [Explicit]
+    public async Task PostgresOlderRoleReloadCannotRestoreRevokedRights()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("ARCANE_TEST_SPONSOR_RACE_POSTGRES");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            Assert.Ignore("Set ARCANE_TEST_SPONSOR_RACE_POSTGRES to the isolated local role-race fixture.");
+        var target = new NpgsqlConnectionStringBuilder(connectionString);
+        Assert.That(target.Host, Is.EqualTo("127.0.0.1"));
+        Assert.That(target.Database, Does.StartWith("arcane_sponsor_race_"));
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings
+        {
+            Connected = true,
+            Fresh = true,
+            Dirty = true,
+            Destructive = true,
+        });
+        var server = pair.Server;
+        var client = pair.Client;
+        var db = server.ResolveDependency<IServerDbManager>();
+        var roles = server.ResolveDependency<ServerDiscordRoleManager>();
+        var clientRoles = client.ResolveDependency<ClientDiscordRoleManager>();
+        var connection = server.ResolveDependency<Content.Server.Connection.IConnectionManager>();
+        var session = pair.Player!;
+        await server.WaitPost(() =>
+        {
+            db.Shutdown();
+            var cfg = server.ResolveDependency<IConfigurationManager>();
+            cfg.SetCVar(CCVars.DatabaseEngine, "postgres");
+            cfg.SetCVar(CCVars.DatabaseSynchronous, false);
+            cfg.SetCVar(CCVars.DatabasePgConcurrency, 4);
+            cfg.SetCVar(CCVars.DatabasePgHost, target.Host);
+            cfg.SetCVar(CCVars.DatabasePgPort, target.Port);
+            cfg.SetCVar(CCVars.DatabasePgDatabase, target.Database!);
+            cfg.SetCVar(CCVars.DatabasePgUsername, target.Username!);
+            cfg.SetCVar(CCVars.DatabasePgPassword, target.Password!);
+            db.Init();
+        });
+        await db.UpdatePlayerRecordAsync(session.UserId, session.Name, System.Net.IPAddress.Loopback, null);
+        await using var sql = new NpgsqlConnection(connectionString);
+        await using var gate = new NpgsqlConnection(connectionString);
+        await sql.OpenAsync();
+        await gate.OpenAsync();
+        var discord = (decimal) DateTime.UtcNow.Ticks;
+        var roleId = (decimal) Content.Server._Arcane.DiscordRoles.DiscordRoleIds.All[DiscordRole.SponsorTier2];
+        await using (var command = new NpgsqlCommand("""
+            DELETE FROM rmc_discord_account_roles;
+            INSERT INTO rmc_discord_accounts(rmc_discord_accounts_id) VALUES (@discord);
+            INSERT INTO rmc_linked_accounts(player_id, discord_id) VALUES (@player, @discord)
+                ON CONFLICT (player_id) DO UPDATE SET discord_id = EXCLUDED.discord_id;
+            INSERT INTO rmc_discord_account_roles(discord_id, role_id) VALUES (@discord, @role);
+            """, sql))
+        {
+            command.Parameters.AddWithValue("discord", discord);
+            command.Parameters.AddWithValue("player", session.UserId.UserId);
+            command.Parameters.AddWithValue("role", roleId);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        async Task CompleteOnServer(Task task)
+        {
+            var timeout = Stopwatch.StartNew();
+            while (!task.IsCompleted && timeout.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                await pair.RunTicksSync(5);
+                await Task.Delay(10);
+            }
+            Assert.That(task.IsCompleted, Is.True, "The public operation must finish on the server thread.");
+            await task;
+        }
+
+        async Task CheckRevoked(string phase)
+        {
+            var serverRole = true;
+            var clientRole = true;
+            Task<bool> priority = Task.FromResult(true);
+            await server.WaitPost(() =>
+            {
+                serverRole = roles.HasRole(session, DiscordRole.SponsorTier2);
+                priority = connection.HasPrivilegedJoin(session);
+            });
+            await CompleteOnServer(priority);
+            var hasPriority = await priority;
+            await pair.RunTicksSync(10);
+            await client.WaitPost(() => clientRole = clientRoles.HasRole(client.Session!, DiscordRole.SponsorTier2));
+            TestContext.Out.WriteLine($"{phase}: serverRole={serverRole}, clientRole={clientRole}, priority={hasPriority}");
+            Assert.Multiple(() =>
+            {
+                Assert.That(serverRole, Is.False, $"{phase}: server role must remain revoked.");
+                Assert.That(clientRole, Is.False, $"{phase}: client role must remain revoked.");
+                Assert.That(hasPriority, Is.False, $"{phase}: priority must remain revoked.");
+            });
+        }
+
+        var installed = false;
+        var held = false;
+        Task older = Task.CompletedTask;
+        Task newer = Task.CompletedTask;
+        try
+        {
+            await using (var command = new NpgsqlCommand("SELECT pg_advisory_lock(1433143, 9143)", gate))
+                await command.ExecuteNonQueryAsync();
+            held = true;
+            await using (var transaction = await sql.BeginTransactionAsync())
+            {
+                await using var command = new NpgsqlCommand("""
+                    ALTER TABLE rmc_discord_account_roles RENAME TO arcane_test_role_rows;
+                    CREATE FUNCTION arcane_test_delay_role(role_value numeric) RETURNS numeric
+                    LANGUAGE plpgsql VOLATILE AS $gate$
+                    BEGIN
+                        PERFORM pg_advisory_xact_lock(1433143, 9143);
+                        RETURN role_value;
+                    END;
+                    $gate$;
+                    CREATE VIEW rmc_discord_account_roles AS
+                        SELECT discord_id, arcane_test_delay_role(role_id) AS role_id FROM arcane_test_role_rows;
+                    """, sql, transaction);
+                await command.ExecuteNonQueryAsync();
+                await transaction.CommitAsync();
+            }
+            installed = true;
+            await server.WaitPost(() => older = roles.ReloadRoles(session));
+            var blocked = false;
+            var timeout = Stopwatch.StartNew();
+            while (!blocked && timeout.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                await pair.RunTicksSync(5);
+                await using var command = new NpgsqlCommand("""
+                    SELECT EXISTS (SELECT 1 FROM pg_locks
+                        WHERE locktype = 'advisory' AND NOT granted
+                        AND classid = 1433143::oid AND objid = 9143::oid AND objsubid = 2
+                        AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))
+                    """, sql);
+                blocked = (bool) (await command.ExecuteScalarAsync())!;
+                if (!blocked)
+                    await Task.Delay(10);
+            }
+            Assert.That(blocked, Is.True, "The older query must reach the MVCC role-read advisory barrier.");
+            Assert.That(older.IsCompleted, Is.False);
+            await using (var command = new NpgsqlCommand("DELETE FROM arcane_test_role_rows", sql))
+                Assert.That(await command.ExecuteNonQueryAsync(), Is.EqualTo(1));
+            await server.WaitPost(() => newer = roles.ReloadRoles(session));
+            await CompleteOnServer(newer);
+            Assert.That(older.IsCompleted, Is.False, "The revoke query must finish before the older grant query.");
+            await CheckRevoked("Newer revoke completed while older grant is blocked");
+            await using (var command = new NpgsqlCommand("SELECT pg_advisory_unlock(1433143, 9143)", gate))
+                await command.ExecuteNonQueryAsync();
+            held = false;
+            await CompleteOnServer(older);
+            await CheckRevoked("Older grant completed after newer revoke");
+        }
+        finally
+        {
+            if (held)
+            {
+                await using var command = new NpgsqlCommand("SELECT pg_advisory_unlock(1433143, 9143)", gate);
+                await command.ExecuteNonQueryAsync();
+            }
+            try
+            {
+                await CompleteOnServer(Task.WhenAll(older, newer));
+            }
+            finally
+            {
+                if (installed)
+                {
+                    await using var command = new NpgsqlCommand("""
+                        DROP VIEW rmc_discord_account_roles;
+                        ALTER TABLE arcane_test_role_rows RENAME TO rmc_discord_account_roles;
+                        DROP FUNCTION arcane_test_delay_role(numeric);
+                        """, sql);
+                    await command.ExecuteNonQueryAsync();
+                }
+            }
+        }
+        await pair.CleanReturnAsync();
+    }
+
 }
