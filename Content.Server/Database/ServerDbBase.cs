@@ -44,12 +44,23 @@ namespace Content.Server.Database
         }
 
         #region Preferences
-        public async Task<PlayerPreferences?> GetPlayerPreferencesAsync(
+        // Arcane-Start
+        public async Task<PlayerPreferences?> GetPlayerPreferencesAsync(NetUserId userId, CancellationToken cancel = default)
+        {
+            return (await GetProfileEditingDataAsync(userId, cancel))?.Preferences;
+        }
+        // Arcane-End
+
+        public async Task<ProfileEditingData?> GetProfileEditingDataAsync(
             NetUserId userId,
             CancellationToken cancel = default)
         {
             await using var db = await GetDb(cancel);
 
+            // Arcane-Start: make the split profile read coherent with all profile writers.
+            await using var transaction = await db.DbContext.Database.BeginTransactionAsync(cancel);
+            await LockProfilePreferencesAsync(db.DbContext, userId, cancel);
+            // Arcane-End
             var prefs = await db.DbContext
                 .Preference
                 .Include(p => p.Profiles).ThenInclude(h => h.Jobs)
@@ -77,12 +88,16 @@ namespace Content.Server.Database
             foreach (var favorite in prefs.ConstructionFavorites)
                 constructionFavorites.Add(new ProtoId<ConstructionPrototype>(favorite));
 
-            return new PlayerPreferences(
+            var result = new PlayerPreferences(
                 profiles,
                 prefs.SelectedCharacterSlot,
                 Color.FromHex(prefs.AdminOOCColor),
                 new ProtoId<CustomGhostPrototype>(prefs.GhostId),
                 constructionFavorites);
+            // Arcane-Start
+            await transaction.CommitAsync(cancel);
+            return new ProfileEditingData(result, prefs.Profiles.ToDictionary(profile => profile.Slot));
+            // Arcane-End
         }
 
         public async Task SaveSelectedCharacterIndexAsync(NetUserId userId, int index)
@@ -97,11 +112,16 @@ namespace Content.Server.Database
         public async Task SaveCharacterSlotAsync(NetUserId userId, ICharacterProfile? profile, int slot)
         {
             await using var db = await GetDb();
+            // Arcane-Start
+            await using var transaction = await db.DbContext.Database.BeginTransactionAsync();
+            await LockProfilePreferencesAsync(db.DbContext, userId);
+            // Arcane-End
 
             if (profile is null)
             {
                 await DeleteCharacterSlot(db.DbContext, userId, slot);
                 await db.DbContext.SaveChangesAsync();
+                await transaction.CommitAsync(); // Arcane
                 return;
             }
 
@@ -136,6 +156,7 @@ namespace Content.Server.Database
             }
 
             await db.DbContext.SaveChangesAsync();
+            await transaction.CommitAsync(); // Arcane
         }
 
         private static async Task DeleteCharacterSlot(ServerDbContext db, NetUserId userId, int slot)
@@ -183,11 +204,16 @@ namespace Content.Server.Database
         public async Task DeleteSlotAndSetSelectedIndex(NetUserId userId, int deleteSlot, int newSlot)
         {
             await using var db = await GetDb();
+            // Arcane-Start
+            await using var transaction = await db.DbContext.Database.BeginTransactionAsync();
+            await LockProfilePreferencesAsync(db.DbContext, userId);
+            // Arcane-End
 
             await DeleteCharacterSlot(db.DbContext, userId, deleteSlot);
             await SetSelectedCharacterSlotAsync(userId, newSlot, db.DbContext);
 
             await db.DbContext.SaveChangesAsync();
+            await transaction.CommitAsync(); // Arcane
         }
 
         public async Task SaveAdminOOCColorAsync(NetUserId userId, Color color)

@@ -27,6 +27,7 @@ namespace Content.Client.Lobby
 
         public GameSettings Settings { get; private set; } = default!;
         public PlayerPreferences Preferences { get; private set; } = default!;
+        private Dictionary<int, Guid> _profileSaveTokens = new(); // Arcane
 
         public void Initialize()
         {
@@ -44,6 +45,7 @@ namespace Content.Client.Lobby
             {
                 Settings = default!;
                 Preferences = default!;
+                _profileSaveTokens.Clear(); // Arcane
             }
         }
 
@@ -71,7 +73,8 @@ namespace Content.Client.Lobby
             var msg = new MsgUpdateCharacter
             {
                 Profile = profile,
-                Slot = slot
+                Slot = slot, // Arcane
+                BaselineToken = _profileSaveTokens.GetValueOrDefault(slot) // Arcane
             };
             _netManager.ClientSendMessage(msg);
         }
@@ -130,6 +133,7 @@ namespace Content.Client.Lobby
         {
             Preferences = message.Preferences;
             Settings = message.Settings;
+            _profileSaveTokens = message.ProfileSaveTokens; // Arcane
 
             OnServerDataLoaded?.Invoke();
         }

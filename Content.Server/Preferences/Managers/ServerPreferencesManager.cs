@@ -22,7 +22,7 @@ namespace Content.Server.Preferences.Managers
     /// Sends <see cref="MsgPreferencesAndSettings"/> before the client joins the lobby.
     /// Receives <see cref="MsgSelectCharacter"/> and <see cref="MsgUpdateCharacter"/> at any time.
     /// </summary>
-    public sealed class ServerPreferencesManager : IServerPreferencesManager, IPostInjectInit
+    public sealed partial class ServerPreferencesManager : IServerPreferencesManager, IPostInjectInit // Arcane
     {
         public event Action<CharacterProfileSavedEventArgs>? CharacterProfileSaved; // Arcane
 
@@ -93,37 +93,15 @@ namespace Content.Server.Preferences.Managers
             if (message.Profile == null)
                 _sawmill.Error($"User {userId} sent a {nameof(MsgUpdateCharacter)} with a null profile in slot {message.Slot}.");
             else
-                await SetProfile(userId, message.Slot, message.Profile);
+                await SetProfileWithBaselineAsync(userId, message.Slot, message.Profile, message.BaselineToken); // Arcane
         }
 
-        public async Task SetProfile(NetUserId userId, int slot, ICharacterProfile profile)
+        // Arcane-Start
+        public Task SetProfile(NetUserId userId, int slot, ICharacterProfile profile)
         {
-            if (!_cachedPlayerPrefs.TryGetValue(userId, out var prefsData) || !prefsData.PrefsLoaded)
-            {
-                _sawmill.Error($"Tried to modify user {userId} preferences before they loaded.");
-                return;
-            }
-
-            if (slot < 0 || slot >= MaxCharacterSlots)
-                return;
-
-            var curPrefs = prefsData.Prefs!;
-            var session = _playerManager.GetSessionById(userId);
-
-            profile.EnsureValid(session, _dependencies);
-
-            var profiles = new Dictionary<int, ICharacterProfile>(curPrefs.Characters)
-            {
-                [slot] = profile
-            };
-
-            prefsData.Prefs = curPrefs.WithCharacters(profiles).WithSlot(slot); // Orion-Edit
-
-            if (ShouldStorePrefs(session.Channel.AuthType))
-                await _db.SaveCharacterSlotAsync(userId, profile, slot);
-
-            CharacterProfileSaved?.Invoke(new CharacterProfileSavedEventArgs(session, slot, profile)); // Arcane
+            return SetProfileWithBaselineAsync(userId, slot, profile, null);
         }
+        // Arcane-End
 
         public async Task SetConstructionFavorites(NetUserId userId, List<ProtoId<ConstructionPrototype>> favorites)
         {
@@ -278,8 +256,16 @@ namespace Content.Server.Preferences.Managers
 
                 async Task LoadPrefs()
                 {
-                    var prefs = await GetOrCreatePreferencesAsync(session.UserId, cancel);
-                    prefsData.Prefs = prefs;
+                    // Arcane-Start
+                    var editing = await _db.GetProfileEditingDataAsync(session.UserId, cancel);
+                    if (editing == null)
+                    {
+                        await GetOrCreatePreferencesAsync(session.UserId, cancel);
+                        editing = await _db.GetProfileEditingDataAsync(session.UserId, cancel);
+                    }
+                    prefsData.Prefs = editing!.Preferences;
+                    prefsData.StoredProfiles = editing.Profiles;
+                    // Arcane-End
                 }
             }
         }
@@ -295,13 +281,10 @@ namespace Content.Server.Preferences.Managers
 
             prefsData.PrefsLoaded = true;
 
-            var msg = new MsgPreferencesAndSettings();
-            msg.Preferences = prefsData.Prefs;
-            msg.Settings = new GameSettings
-            {
-                MaxCharacterSlots = MaxCharacterSlots
-            };
-            _netManager.ServerSendMessage(msg, session.Channel);
+            // Arcane-Start
+            CaptureEditorBaselines(prefsData, Guid.Empty);
+            SendEditorPreferences(session, prefsData);
+            // Arcane-End
         }
 
         public void OnClientDisconnected(ICommonSession session)
@@ -412,6 +395,12 @@ namespace Content.Server.Preferences.Managers
         {
             public bool PrefsLoaded;
             public PlayerPreferences? Prefs;
+            // Arcane-Start
+            public IReadOnlyDictionary<int, Profile> StoredProfiles = new Dictionary<int, Profile>();
+            public readonly Dictionary<Guid, ProfileSaveSnapshot> Baselines = new();
+            public readonly Dictionary<int, Guid> CurrentTokens = new();
+            public readonly SemaphoreSlim SaveLock = new(1, 1);
+            // Arcane-End
         }
 
         void IPostInjectInit.PostInject()

@@ -43,6 +43,10 @@ namespace Content.Server.Database
         Task SaveSelectedCharacterIndexAsync(NetUserId userId, int index);
 
         Task SaveCharacterSlotAsync(NetUserId userId, ICharacterProfile? profile, int slot);
+        // Arcane-Start
+        Task<ProfileEditingData?> GetProfileEditingDataAsync(NetUserId userId, CancellationToken cancel = default);
+        Task<ProfileSaveOutcome> TrySaveCharacterSlotAsync(NetUserId userId, HumanoidCharacterProfile profile, int slot, ProfileEditBaseline? baseline);
+        // Arcane-End
 
         Task SaveAdminOOCColorAsync(NetUserId userId, Color color);
 
@@ -550,6 +554,20 @@ namespace Content.Server.Database
             DbReadOpsMetric.Inc();
             return RunDbCommand(() => _db.GetPlayerPreferencesAsync(userId, cancel));
         }
+
+        // Arcane-Start
+        public Task<ProfileEditingData?> GetProfileEditingDataAsync(NetUserId userId, CancellationToken cancel = default)
+        {
+            DbReadOpsMetric.Inc();
+            return RunDbCommand(() => _db.GetProfileEditingDataAsync(userId, cancel));
+        }
+
+        public Task<ProfileSaveOutcome> TrySaveCharacterSlotAsync(NetUserId userId, HumanoidCharacterProfile profile, int slot, ProfileEditBaseline? baseline)
+        {
+            DbWriteOpsMetric.Inc();
+            return RunDbCommand(() => _db.TrySaveCharacterSlotAsync(userId, profile, slot, baseline));
+        }
+        // Arcane-End
 
         public Task AssignUserIdAsync(string name, NetUserId userId)
         {
