@@ -1,12 +1,9 @@
-using System.Linq;
-using System.Text.Json;
-using System.Collections.Concurrent;
 using System.Threading;
 using Content.Client.Lobby;
+using Content.Shared.CCVar;
 using Content.Server.Database;
 using Content.Server.Preferences.Managers;
 using Content.Shared.Preferences;
-using Microsoft.EntityFrameworkCore;
 using Robust.Shared.Network;
 
 namespace Content.IntegrationTests.Tests._Arcane.Preferences;
@@ -14,85 +11,9 @@ namespace Content.IntegrationTests.Tests._Arcane.Preferences;
 [TestFixture]
 public sealed class ProfileConcurrencyTest
 {
-    [Test]
-    public async Task EditorDuplicateResponsesSettleBeforeAssertions()
-    {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
-        var server = pair.Server;
-        var client = pair.Client;
-        var user = client.User!.Value;
-        var clientPrefs = client.Resolve<IClientPreferencesManager>();
-        var serverPrefs = server.Resolve<IServerPreferencesManager>();
-        var database = server.Resolve<IServerDbManager>();
-        var transcript = new ConcurrentQueue<string>();
-        var responseCount = 0;
-        var savedEvents = 0;
-        const string expectedName = "Concurrent Fictional Person";
-        const string remoteOoc = "A separately accepted fictional OOC edit.";
-        void Saved(CharacterProfileSavedEventArgs args)
-        {
-            if (args.Session.UserId != user)
-                return;
-            transcript.Enqueue($"SAVED {Interlocked.Increment(ref savedEvents)} {args.Profile.Name}");
-        }
-        void Received()
-        {
-            var value = (HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0];
-            var count = Interlocked.Increment(ref responseCount);
-            transcript.Enqueue($"RESPONSE {count} name={value.Name} ooc={value.OocFlavorText} saved={Volatile.Read(ref savedEvents)}");
-            if (value.OocFlavorText == remoteOoc && value.Name != expectedName)
-                transcript.Enqueue("EARLY_OOC_PREDICATE_WITHOUT_NAME");
-        }
-        await server.WaitPost(() => serverPrefs.CharacterProfileSaved += Saved);
-        await client.WaitPost(() => clientPrefs.OnServerDataLoaded += Received);
-        HumanoidCharacterProfile finalClient = null!;
-        ICharacterProfile finalServer = null!;
-        ICharacterProfile finalStored = null!;
-        try
-        {
-            var original = (HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0];
-            transcript.Enqueue($"INITIAL species={original.Species} name={original.Name}");
-            await database.SaveCharacterSlotAsync(user, original.WithOOCFlavorText(remoteOoc), 0);
-            await client.WaitPost(() =>
-            {
-                var proposal = original.WithName(expectedName);
-                clientPrefs.UpdateCharacter(proposal, 0);
-                var firstPayload = ServerDbBase.ConvertProfiles(proposal, 0);
-                clientPrefs.UpdateCharacter(proposal, 0);
-                var secondPayload = ServerDbBase.ConvertProfiles(proposal, 0);
-                transcript.Enqueue("FIRST_PAYLOAD " + Describe(firstPayload));
-                transcript.Enqueue("SECOND_PAYLOAD " + Describe(secondPayload));
-                transcript.Enqueue("PAYLOADS_EQUAL " + ProfileEditMerger.StoredMatches(firstPayload, secondPayload));
-            });
-            await pair.RunTicksSync(10);
-            await PoolManager.WaitUntil(client, () => Volatile.Read(ref responseCount) >= 2);
-            await pair.RunTicksSync(10);
-            finalClient = (HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0];
-            finalServer = serverPrefs.GetPreferences(user).Characters[0];
-            finalStored = (await database.GetPlayerPreferencesAsync(user, default))!.Characters[0];
-            transcript.Enqueue($"FINAL client={finalClient.Name} server={finalServer.Name} db={finalStored.Name} responses={responseCount} saved={savedEvents}");
-        }
-        finally
-        {
-            await client.WaitPost(() => clientPrefs.OnServerDataLoaded -= Received);
-            await server.WaitPost(() => serverPrefs.CharacterProfileSaved -= Saved);
-            foreach (var line in transcript)
-                TestContext.WriteLine(line);
-        }
-        await pair.CleanReturnAsync();
-        Assert.Multiple(() =>
-        {
-            Assert.That(responseCount, Is.EqualTo(2), "Both submitted updates must have replied.");
-            Assert.That(savedEvents, Is.EqualTo(1));
-            Assert.That(finalClient.Name, Is.EqualTo(expectedName));
-            Assert.That(finalClient.OocFlavorText, Is.EqualTo(remoteOoc));
-            Assert.That(finalServer.MemberwiseEquals(finalClient), Is.True);
-            Assert.That(finalStored.MemberwiseEquals(finalClient), Is.True);
-        });
-    }
-
-    [Test]
-    public async Task EditorMergesDisjointFieldsAndReloadsConflicts()
+    [TestCase("P.R.T.C.L - 408", "PRTCL - 408")]
+    [TestCase("S.T.B.L.T - 156", "STBLT - 156")]
+    public async Task EditorMergesDisjointFieldsAndReloadsConflicts(string rawName, string displayedName)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
         var server = pair.Server;
@@ -102,58 +23,58 @@ public sealed class ProfileConcurrencyTest
         var serverPrefs = server.Resolve<IServerPreferencesManager>();
         var database = server.Resolve<IServerDbManager>();
         var savedEvents = 0;
+        var responses = 0;
+        void Received() => Interlocked.Increment(ref responses);
         void Saved(CharacterProfileSavedEventArgs args)
         {
             if (args.Session.UserId == user)
-                savedEvents++;
+                Interlocked.Increment(ref savedEvents);
         }
 
         await server.WaitPost(() => serverPrefs.CharacterProfileSaved += Saved);
         try
         {
+            // A generated Xeno name may contain dots that the displayed profile removes.
+            // Keep the species; exercise the real stored -> sanitized -> exported baseline.
+            var seed = ((HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0])
+                .WithName(rawName).WithOOCFlavorText("");
+            await database.SaveCharacterSlotAsync(user, seed, 0);
+            var session = server.PlayerMan.GetSessionById(user);
+            Task loading = Task.CompletedTask;
+            await server.WaitPost(() =>
+            {
+                server.CfgMan.SetCVar(CCVars.RestrictedNames, true);
+                loading = serverPrefs.LoadData(session, default);
+            });
+            await loading;
+            await server.WaitPost(() => serverPrefs.FinishLoad(session));
+            await pair.RunTicksSync(10);
+            await PoolManager.WaitUntil(client, () =>
+                clientPrefs.Preferences.Characters[0].Name == displayedName);
+            Assert.That((await database.GetPlayerPreferencesAsync(user, default))!.Characters[0].Name,
+                Is.EqualTo(rawName), "Displaying the sanitized name must not rewrite the raw stored name.");
             var original = (HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0];
-            var before = (await database.GetProfileEditingDataAsync(user))!;
-            var held = ProfileEditBaseline.FromPresented(before.Profiles[0],
-                (HumanoidCharacterProfile) serverPrefs.GetPreferences(user).Characters[0], 0);
             var remote = original.WithOOCFlavorText("A separately accepted fictional OOC edit.");
             await database.SaveCharacterSlotAsync(user, remote, 0);
-            var afterRemote = (await database.GetProfileEditingDataAsync(user))!;
-            var proposal = original.WithName("Concurrent Fictional Person");
             await client.WaitPost(() =>
             {
+                clientPrefs.OnServerDataLoaded += Received;
+                var proposal = original.WithName("Concurrent Fictional Person");
                 clientPrefs.UpdateCharacter(proposal, 0);
                 // Repeat before receiving an acknowledgement, using the same displayed baseline token.
                 clientPrefs.UpdateCharacter(proposal, 0);
             });
             await pair.RunTicksSync(10);
-            await PoolManager.WaitUntil(client, () =>
-                ((HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0]).OocFlavorText == remote.OocFlavorText);
+            await PoolManager.WaitUntil(client, () => Volatile.Read(ref responses) >= 2);
+            await pair.RunTicksSync(10);
+            await client.WaitPost(() => clientPrefs.OnServerDataLoaded -= Received);
 
             var merged = (HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0];
-            if (merged.Name != "Concurrent Fictional Person")
-            {
-                HumanoidCharacterProfile validated = null!;
-                await server.WaitPost(() => validated = (HumanoidCharacterProfile) proposal.Validated(
-                    server.PlayerMan.GetSessionById(user), server.InstanceDependencyCollection));
-                var desired = ServerDbBase.ConvertProfiles(validated, 0);
-                TestContext.WriteLine("PROFILE_DIAGNOSTIC_STORED " + Describe(held.Stored));
-                TestContext.WriteLine("PROFILE_DIAGNOSTIC_PRESENTED " + Describe(held.Presented));
-                TestContext.WriteLine("PROFILE_DIAGNOSTIC_CURRENT " + Describe(afterRemote.Profiles[0]));
-                TestContext.WriteLine("PROFILE_DIAGNOSTIC_PROPOSED " + Describe(desired));
-                using var diagnostic = new SqliteServerDbContext(new DbContextOptionsBuilder<SqliteServerDbContext>()
-                    .UseSqlite("Data Source=:memory:").Options);
-                try
-                {
-                    ProfileEditMerger.Apply(diagnostic, afterRemote.Profiles[0], held, desired);
-                    TestContext.WriteLine("PROFILE_DIAGNOSTIC_TYPED_MERGE_ACCEPTED");
-                }
-                catch (ProfileEditConflictException error)
-                {
-                    TestContext.WriteLine("PROFILE_DIAGNOSTIC_TYPED_MERGE_CONFLICT " + error);
-                }
-            }
+            var mergedStored = (await database.GetPlayerPreferencesAsync(user, default))!.Characters[0];
             Assert.Multiple(() =>
             {
+                Assert.That(responses, Is.EqualTo(2), "Both submitted updates must acknowledge before final assertions.");
+                Assert.That(mergedStored.MemberwiseEquals(merged), Is.True);
                 Assert.That(merged.Name, Is.EqualTo("Concurrent Fictional Person"));
                 Assert.That(merged.OocFlavorText, Is.EqualTo(remote.OocFlavorText));
                 Assert.That(serverPrefs.GetPreferences(user).Characters[0].MemberwiseEquals(merged), Is.True);
@@ -186,23 +107,11 @@ public sealed class ProfileConcurrencyTest
         }
         finally
         {
+            await client.WaitPost(() => clientPrefs.OnServerDataLoaded -= Received);
             await server.WaitPost(() => serverPrefs.CharacterProfileSaved -= Saved);
+            await pair.CleanReturnAsync();
         }
-
-        await pair.CleanReturnAsync();
     }
-
-    private static string Describe(Profile profile) => JsonSerializer.Serialize(new
-    {
-        profile.CharacterName, profile.OOCFlavorText, profile.Species, profile.CustomSpeciesName,
-        profile.Age, profile.Sex, profile.Gender, profile.Height, profile.Width, profile.Voice, profile.BarkVoice,
-        profile.HairName, profile.HairColor, profile.HairGradientEnabled, profile.HairGradientData,
-        profile.FacialHairName, profile.FacialHairColor, profile.SkinColor, profile.EyeColor,
-        Markings = profile.Markings?.RootElement.GetRawText(),
-        Jobs = profile.Jobs.Select(row => (row.JobName, row.Priority).ToString()),
-        Traits = profile.Traits.Select(row => row.TraitName),
-        Titles = profile.AltTitles.Select(row => (row.RoleName, row.AlternateTitle).ToString()),
-    });
 
     [Test]
     public async Task StaleDeleteRetainsConcurrentEditAndRequiresFreshIntent()

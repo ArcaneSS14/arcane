@@ -171,7 +171,7 @@ internal sealed class ProfileEditMerger
         var equal = EqualityComparer<T>.Default;
         if (equal.Equals(presented, proposed))
             return current;
-        if (!equal.Equals(current, stored) && !equal.Equals(current, proposed))
+        if (!equal.Equals(current, stored) && !equal.Equals(current, presented) && !equal.Equals(current, proposed))
             throw new ProfileEditConflictException();
         return proposed;
     }
