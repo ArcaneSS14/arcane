@@ -1,7 +1,10 @@
+using System.Linq;
+using System.Text.Json;
 using Content.Client.Lobby;
 using Content.Server.Database;
 using Content.Server.Preferences.Managers;
 using Content.Shared.Preferences;
+using Microsoft.EntityFrameworkCore;
 using Robust.Shared.Network;
 
 namespace Content.IntegrationTests.Tests._Arcane.Preferences;
@@ -30,11 +33,15 @@ public sealed class ProfileConcurrencyTest
         try
         {
             var original = (HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0];
+            var before = (await database.GetProfileEditingDataAsync(user))!;
+            var held = ProfileEditBaseline.FromPresented(before.Profiles[0],
+                (HumanoidCharacterProfile) serverPrefs.GetPreferences(user).Characters[0], 0);
             var remote = original.WithOOCFlavorText("A separately accepted fictional OOC edit.");
             await database.SaveCharacterSlotAsync(user, remote, 0);
+            var afterRemote = (await database.GetProfileEditingDataAsync(user))!;
+            var proposal = original.WithName("Concurrent Fictional Person");
             await client.WaitPost(() =>
             {
-                var proposal = original.WithName("Concurrent Fictional Person");
                 clientPrefs.UpdateCharacter(proposal, 0);
                 // Repeat before receiving an acknowledgement, using the same displayed baseline token.
                 clientPrefs.UpdateCharacter(proposal, 0);
@@ -44,6 +51,28 @@ public sealed class ProfileConcurrencyTest
                 ((HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0]).OocFlavorText == remote.OocFlavorText);
 
             var merged = (HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0];
+            if (merged.Name != "Concurrent Fictional Person")
+            {
+                HumanoidCharacterProfile validated = null!;
+                await server.WaitPost(() => validated = (HumanoidCharacterProfile) proposal.Validated(
+                    server.PlayerMan.GetSessionById(user), server.InstanceDependencyCollection));
+                var desired = ServerDbBase.ConvertProfiles(validated, 0);
+                TestContext.WriteLine("PROFILE_DIAGNOSTIC_STORED " + Describe(held.Stored));
+                TestContext.WriteLine("PROFILE_DIAGNOSTIC_PRESENTED " + Describe(held.Presented));
+                TestContext.WriteLine("PROFILE_DIAGNOSTIC_CURRENT " + Describe(afterRemote.Profiles[0]));
+                TestContext.WriteLine("PROFILE_DIAGNOSTIC_PROPOSED " + Describe(desired));
+                using var diagnostic = new SqliteServerDbContext(new DbContextOptionsBuilder<SqliteServerDbContext>()
+                    .UseSqlite("Data Source=:memory:").Options);
+                try
+                {
+                    ProfileEditMerger.Apply(diagnostic, afterRemote.Profiles[0], held, desired);
+                    TestContext.WriteLine("PROFILE_DIAGNOSTIC_TYPED_MERGE_ACCEPTED");
+                }
+                catch (ProfileEditConflictException error)
+                {
+                    TestContext.WriteLine("PROFILE_DIAGNOSTIC_TYPED_MERGE_CONFLICT " + error);
+                }
+            }
             Assert.Multiple(() =>
             {
                 Assert.That(merged.Name, Is.EqualTo("Concurrent Fictional Person"));
@@ -83,6 +112,18 @@ public sealed class ProfileConcurrencyTest
 
         await pair.CleanReturnAsync();
     }
+
+    private static string Describe(Profile profile) => JsonSerializer.Serialize(new
+    {
+        profile.CharacterName, profile.OOCFlavorText, profile.Species, profile.CustomSpeciesName,
+        profile.Age, profile.Sex, profile.Gender, profile.Height, profile.Width, profile.Voice, profile.BarkVoice,
+        profile.HairName, profile.HairColor, profile.HairGradientEnabled, profile.HairGradientData,
+        profile.FacialHairName, profile.FacialHairColor, profile.SkinColor, profile.EyeColor,
+        Markings = profile.Markings?.RootElement.GetRawText(),
+        Jobs = profile.Jobs.Select(row => (row.JobName, row.Priority).ToString()),
+        Traits = profile.Traits.Select(row => row.TraitName),
+        Titles = profile.AltTitles.Select(row => (row.RoleName, row.AlternateTitle).ToString()),
+    });
 
     [Test]
     public async Task StaleDeleteRetainsConcurrentEditAndRequiresFreshIntent()
