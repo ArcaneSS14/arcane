@@ -1,5 +1,7 @@
 using System.Linq;
 using System.Text.Json;
+using System.Collections.Concurrent;
+using System.Threading;
 using Content.Client.Lobby;
 using Content.Server.Database;
 using Content.Server.Preferences.Managers;
@@ -12,6 +14,83 @@ namespace Content.IntegrationTests.Tests._Arcane.Preferences;
 [TestFixture]
 public sealed class ProfileConcurrencyTest
 {
+    [Test]
+    public async Task EditorDuplicateResponsesSettleBeforeAssertions()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
+        var server = pair.Server;
+        var client = pair.Client;
+        var user = client.User!.Value;
+        var clientPrefs = client.Resolve<IClientPreferencesManager>();
+        var serverPrefs = server.Resolve<IServerPreferencesManager>();
+        var database = server.Resolve<IServerDbManager>();
+        var transcript = new ConcurrentQueue<string>();
+        var responseCount = 0;
+        var savedEvents = 0;
+        const string expectedName = "Concurrent Fictional Person";
+        const string remoteOoc = "A separately accepted fictional OOC edit.";
+        void Saved(CharacterProfileSavedEventArgs args)
+        {
+            if (args.Session.UserId != user)
+                return;
+            transcript.Enqueue($"SAVED {Interlocked.Increment(ref savedEvents)} {args.Profile.Name}");
+        }
+        void Received()
+        {
+            var value = (HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0];
+            var count = Interlocked.Increment(ref responseCount);
+            transcript.Enqueue($"RESPONSE {count} name={value.Name} ooc={value.OocFlavorText} saved={Volatile.Read(ref savedEvents)}");
+            if (value.OocFlavorText == remoteOoc && value.Name != expectedName)
+                transcript.Enqueue("EARLY_OOC_PREDICATE_WITHOUT_NAME");
+        }
+        await server.WaitPost(() => serverPrefs.CharacterProfileSaved += Saved);
+        await client.WaitPost(() => clientPrefs.OnServerDataLoaded += Received);
+        HumanoidCharacterProfile finalClient = null!;
+        ICharacterProfile finalServer = null!;
+        ICharacterProfile finalStored = null!;
+        try
+        {
+            var original = (HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0];
+            transcript.Enqueue($"INITIAL species={original.Species} name={original.Name}");
+            await database.SaveCharacterSlotAsync(user, original.WithOOCFlavorText(remoteOoc), 0);
+            await client.WaitPost(() =>
+            {
+                var proposal = original.WithName(expectedName);
+                clientPrefs.UpdateCharacter(proposal, 0);
+                var firstPayload = ServerDbBase.ConvertProfiles(proposal, 0);
+                clientPrefs.UpdateCharacter(proposal, 0);
+                var secondPayload = ServerDbBase.ConvertProfiles(proposal, 0);
+                transcript.Enqueue("FIRST_PAYLOAD " + Describe(firstPayload));
+                transcript.Enqueue("SECOND_PAYLOAD " + Describe(secondPayload));
+                transcript.Enqueue("PAYLOADS_EQUAL " + ProfileEditMerger.StoredMatches(firstPayload, secondPayload));
+            });
+            await pair.RunTicksSync(10);
+            await PoolManager.WaitUntil(client, () => Volatile.Read(ref responseCount) >= 2);
+            await pair.RunTicksSync(10);
+            finalClient = (HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0];
+            finalServer = serverPrefs.GetPreferences(user).Characters[0];
+            finalStored = (await database.GetPlayerPreferencesAsync(user, default))!.Characters[0];
+            transcript.Enqueue($"FINAL client={finalClient.Name} server={finalServer.Name} db={finalStored.Name} responses={responseCount} saved={savedEvents}");
+        }
+        finally
+        {
+            await client.WaitPost(() => clientPrefs.OnServerDataLoaded -= Received);
+            await server.WaitPost(() => serverPrefs.CharacterProfileSaved -= Saved);
+            foreach (var line in transcript)
+                TestContext.WriteLine(line);
+        }
+        await pair.CleanReturnAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(responseCount, Is.EqualTo(2), "Both submitted updates must have replied.");
+            Assert.That(savedEvents, Is.EqualTo(1));
+            Assert.That(finalClient.Name, Is.EqualTo(expectedName));
+            Assert.That(finalClient.OocFlavorText, Is.EqualTo(remoteOoc));
+            Assert.That(finalServer.MemberwiseEquals(finalClient), Is.True);
+            Assert.That(finalStored.MemberwiseEquals(finalClient), Is.True);
+        });
+    }
+
     [Test]
     public async Task EditorMergesDisjointFieldsAndReloadsConflicts()
     {
