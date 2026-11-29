@@ -4989,3 +4989,18 @@ Entries:
       https://github.com/user-attachments/assets/00bbc25a-75dd-4b62-8fda-01e610eef092
     - >-
       https://github.com/user-attachments/assets/cdb1b535-2f33-48a8-adf2-b80425d0bc88
+- author: Kinar7
+  changes:
+    - type: Add
+      message: >-
+        Добавлен индуктор СБ. Его можно напечатать на техфабе СБ после изучения
+        той же технологии, что открывает обычные индукторы.
+    - type: Add
+      message: На техфабе СБ теперь можно печатать все мегабатареи.
+  id: 348
+  time: '2026-11-29T04:04:48.0000000+00:00'
+  prNumber: 652
+  url: https://github.com/ArcaneSS14/arcane/pull/652
+  media:
+    - >-
+      https://github.com/user-attachments/assets/af50f881-007f-42e8-8617-8652be1cf332
