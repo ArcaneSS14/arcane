@@ -537,6 +537,7 @@
     - MechWeaponsSecurityHeavy
     - MechWeaponsArcane # Arcane
     - Security308Ammo # Arcane
+    - SecurityPowerArcane # Arcane
     - SecurityAmmoGoob
     - SecurityCybernetics
     # - ServiceWeapons
