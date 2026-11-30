@@ -20,6 +20,8 @@
       completed:
       - !type:GivePrototype
         prototype: SheetSteel1
+        amount: 5
+        prototype: IngotSilver1
         amount: 10
       - !type:DeleteEntity {}
       steps:
@@ -48,6 +50,8 @@
       completed:
       - !type:GivePrototype
         prototype: SheetSteel1
+        amount: 5
+        prototype: IngotSilver1
         amount: 10
       - !type:DeleteEntity {}
       steps:
