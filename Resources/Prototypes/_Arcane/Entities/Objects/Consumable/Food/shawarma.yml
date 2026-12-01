@@ -1,0 +1,31 @@
+- type: entity
+  parent: FoodInjectableBase
+  id: FoodShawarma
+  name: shawarma
+  description: Meat in a flatbread. Better not ask whose.
+  components:
+  - type: FlavorProfile
+    flavors:
+      - chicken
+      - dough
+      - savory
+  - type: Sprite
+    sprite: _Arcane/Objects/Consumable/Food/shawarma.rsi
+    state: icon
+  - type: SolutionContainerManager
+    solutions:
+      food:
+        maxVol: 25
+        reagents:
+        - ReagentId: Nutriment
+          Quantity: 6
+        - ReagentId: Protein
+          Quantity: 8
+        - ReagentId: Vitamin
+          Quantity: 3
+  - type: Item
+    shape:
+    - 0,0,1,0
+  - type: Tag
+    tags:
+    - Meat
