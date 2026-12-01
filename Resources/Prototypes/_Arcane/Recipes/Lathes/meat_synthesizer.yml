@@ -11,7 +11,7 @@
   - Food
   completetime: 2
   materials:
-    Biomass: 10
+    Biomass: 25
 
 - type: latheRecipe
   parent: BaseMeatSynthesizerRecipe
@@ -94,7 +94,7 @@
   result: FoodMeatFish
   completetime: 4
   materials:
-    Biomass: 50
+    Biomass: 125
 
 - type: latheRecipe
   parent: BaseMeatSynthesizerRecipe
@@ -102,5 +102,5 @@
   result: FoodMeatDragon
   completetime: 8
   materials:
-    Biomass: 100
+    Biomass: 250
     Plasma: 100
