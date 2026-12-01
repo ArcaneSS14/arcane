@@ -160,6 +160,7 @@
   - BiogeneratorMachineCircuitboard
   - HydroponicsTrayMachineCircuitboard
   - PlantAnalyzer # Arcane
+  - MeatSynthesizerMachineCircuitboard # Arcane
   position: 6,-5
 
 - type: technology
