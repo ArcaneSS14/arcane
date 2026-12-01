@@ -296,7 +296,7 @@
   - type: HitscanBasicDamage
     damage:
       types:
-        Heat: 25 # Arcane-Edit: 30 > 25
+        Heat: 21 # Arcane-Edit: 30 > 21
       armorPenetration: 0.1
   - type: HitscanBasicVisuals
     muzzleFlash:
@@ -335,8 +335,8 @@
   - type: HitscanBasicDamage
     damage:
       types:
-        Heat: 13 # Arcane-Edit: 15 > 13
-        Radiation: 13 # Arcane-Edit: 15 > 13
+        Heat: 11 # Arcane-Edit: 15 > 11
+        Radiation: 11 # Arcane-Edit: 15 > 11
   - type: HitscanBasicVisuals
     muzzleFlash:
       sprite: _Goobstation/Objects/Weapons/Guns/Projectiles/small_laser.rsi
@@ -355,7 +355,7 @@
   - type: HitscanBasicDamage
     damage:
       types:
-        Heat: 30 # Arcane-Edit: 35 > 30
+        Heat: 25 # Arcane-Edit: 35 > 25
       armorPenetration: -0.1
   - type: IgniteOnCollide
     fireStacks: 0.35
@@ -377,7 +377,7 @@
   - type: HitscanBasicDamage
     damage:
       types:
-        Heat: 24 # Arcane-Edit: 28 > 24
+        Heat: 20 # Arcane-Edit: 28 > 20
       armorPenetration: 0.4
   - type: HitscanBasicVisuals
     muzzleFlash:
