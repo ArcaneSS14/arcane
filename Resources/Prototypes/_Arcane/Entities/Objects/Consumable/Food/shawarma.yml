@@ -6,7 +6,7 @@
   components:
   - type: FlavorProfile
     flavors:
-      - chicken
+      - meaty
       - dough
       - savory
   - type: Sprite
