@@ -15,6 +15,7 @@ using Robust.Shared.Network;
 using Robust.Shared.Player;
 using Robust.Shared.Timing;
 using Robust.Shared.Utility;
+using System.Linq;
 
 namespace Content.Server.Players.PlayTimeTracking;
 
@@ -56,7 +57,7 @@ public delegate void CalcPlayTimeTrackersCallback(ICommonSession player, HashSet
 /// Operations like refreshing and sending play time info to clients are deferred until the next frame (note: not tick).
 /// </para>
 /// </remarks>
-public sealed class PlayTimeTrackingManager : ISharedPlaytimeManager, IPostInjectInit
+public sealed partial class PlayTimeTrackingManager : ISharedPlaytimeManager, IPostInjectInit // Arcane-Edit: shared playtime queue partial
 {
     [Dependency] private readonly IServerDbManager _db = default!;
     [Dependency] private readonly IServerNetManager _net = default!;
@@ -96,9 +97,17 @@ public sealed class PlayTimeTrackingManager : ISharedPlaytimeManager, IPostInjec
 
     public void Shutdown()
     {
+        _stoppingPlayTime = true; // Arcane
         Save();
 
-        _task.BlockWaitOnTask(Task.WhenAll(_pendingSaveTasks));
+        // Arcane-Edit-Start
+        Task[] pending;
+        lock (_pendingSaveTasks)
+            pending = _pendingSaveTasks.ToArray();
+        // Save failures are logged by TrackPending; shutdown only waits for their completion.
+        _task.BlockWaitOnTask(Task.WhenAll(pending.Select(async task =>
+            await task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing))));
+        // Arcane-Edit-End
     }
 
     public void Update()
@@ -202,7 +211,7 @@ public sealed class PlayTimeTrackingManager : ISharedPlaytimeManager, IPostInjec
         // Flush active trackers into semi-permanent storage.
         foreach (var active in data.ActiveTrackers)
         {
-            AddTimeToTracker(data, active, delta);
+            AccrueTime(data, active, delta); // Arcane-Edit: AddTimeToTracker(data, active, delta) > AccrueTime(data, active, delta)
         }
     }
 
@@ -227,7 +236,7 @@ public sealed class PlayTimeTrackingManager : ISharedPlaytimeManager, IPostInjec
     /// <summary>
     /// Save all modified time trackers for all players to the database.
     /// </summary>
-    public async void Save()
+    public void Save() // Arcane-Edit: async void > void
     {
         FlushAllTrackers();
 
@@ -239,7 +248,7 @@ public sealed class PlayTimeTrackingManager : ISharedPlaytimeManager, IPostInjec
     /// <summary>
     /// Save all modified time trackers for a player to the database.
     /// </summary>
-    public async void SaveSession(ICommonSession session)
+    public void SaveSession(ICommonSession session) // Arcane-Edit: async void > void
     {
         // This causes all trackers to refresh, ah well.
         FlushAllTrackers();
@@ -252,63 +261,46 @@ public sealed class PlayTimeTrackingManager : ISharedPlaytimeManager, IPostInjec
     /// </summary>
     private async void TrackPending(Task task)
     {
-        _pendingSaveTasks.Add(task);
+        // Arcane-Edit-Start
+        lock (_pendingSaveTasks)
+            _pendingSaveTasks.Add(task);
+        // Arcane-Edit-End
 
         try
         {
             await task;
         }
+        // Arcane-Start
+        catch (Exception exception)
+        {
+            _runtimeLog.LogException(exception, "Playtime save");
+        }
+        // Arcane-End
         finally
         {
-            _pendingSaveTasks.Remove(task);
+            // Arcane-Edit-Start
+            lock (_pendingSaveTasks)
+                _pendingSaveTasks.Remove(task);
+            // Arcane-Edit-End
         }
     }
 
-    private async Task DoSaveAsync()
+    // Arcane-Edit-Start
+    private Task DoSaveAsync()
     {
-        var log = new List<PlayTimeUpdate>();
-
+        var saves = new List<Task>();
         foreach (var (player, data) in _playTimeData)
-        {
-            foreach (var tracker in data.DbTrackersDirty)
-            {
-                log.Add(new PlayTimeUpdate(player.UserId, tracker, data.TrackerTimes[tracker]));
-            }
-
-            data.DbTrackersDirty.Clear();
-        }
-
-        if (log.Count == 0)
-            return;
-
-        // NOTE: we do replace updates here, not incremental additions.
-        // This means that if you're playing on two servers at the same time, they'll step on each other's feet.
-        // This is considered fine.
-        await _db.UpdatePlayTimes(log);
-
-        _sawmill.Debug($"Saved {log.Count} trackers");
+            saves.Add(QueueContributionSnapshot(player, data));
+        return Task.WhenAll(saves);
     }
 
-    private async Task DoSaveSessionAsync(ICommonSession session)
+    private Task DoSaveSessionAsync(ICommonSession session)
     {
-        var log = new List<PlayTimeUpdate>();
-
-        var data = _playTimeData[session];
-
-        foreach (var tracker in data.DbTrackersDirty)
-        {
-            log.Add(new PlayTimeUpdate(session.UserId, tracker, data.TrackerTimes[tracker]));
-        }
-
-        data.DbTrackersDirty.Clear();
-
-        // NOTE: we do replace updates here, not incremental additions.
-        // This means that if you're playing on two servers at the same time, they'll step on each other's feet.
-        // This is considered fine.
-        await _db.UpdatePlayTimes(log);
-
-        _sawmill.Debug($"Saved {log.Count} trackers for {session.Name}");
+        return _playTimeData.TryGetValue(session, out var data)
+            ? QueueContributionSnapshot(session, data)
+            : Task.CompletedTask;
     }
+    // Arcane-Edit-End
 
     public async Task LoadData(ICommonSession session, CancellationToken cancel)
     {
@@ -336,26 +328,35 @@ public sealed class PlayTimeTrackingManager : ISharedPlaytimeManager, IPostInjec
         _playTimeData.Remove(session);
     }
 
-    public void AddTimeToTracker(ICommonSession id, string tracker, TimeSpan time)
+    // Arcane-Edit-Start
+    public async Task<TimeSpan> AddTimeToTracker(ICommonSession id, string tracker, TimeSpan time)
     {
         if (!_playTimeData.TryGetValue(id, out var data) || !data.Initialized)
             throw new InvalidOperationException("Play time info is not yet loaded for this player!");
 
-        AddTimeToTracker(data, tracker, time);
+        await AdjustPlayTimes([new PlayTimeUpdate(id.UserId, tracker, time)], overwrite: false);
+        return data.TrackerTimes.GetValueOrDefault(tracker);
     }
 
-    private static void AddTimeToTracker(PlayTimeData data, string tracker, TimeSpan time)
+    private static void AccrueTime(PlayTimeData data, string tracker, TimeSpan time)
     {
+        if (time <= TimeSpan.Zero)
+            return;
+
         ref var timer = ref CollectionsMarshal.GetValueRefOrAddDefault(data.TrackerTimes, tracker, out _);
         timer += time;
-
+        ref var contribution = ref CollectionsMarshal.GetValueRefOrAddDefault(data.ContributionTimes, tracker, out _);
+        contribution += time;
+        ref var sequence = ref CollectionsMarshal.GetValueRefOrAddDefault(data.Sequences, tracker, out _);
+        sequence = checked(sequence + 1);
         data.DbTrackersDirty.Add(tracker);
     }
 
-    public void AddTimeToOverallPlaytime(ICommonSession id, TimeSpan time)
+    public Task<TimeSpan> AddTimeToOverallPlaytime(ICommonSession id, TimeSpan time)
     {
-        AddTimeToTracker(id, PlayTimeTrackingShared.TrackerOverall, time);
+        return AddTimeToTracker(id, PlayTimeTrackingShared.TrackerOverall, time);
     }
+    // Arcane-Edit-End
 
     public TimeSpan GetOverallPlaytime(ICommonSession id)
     {
@@ -458,6 +459,15 @@ public sealed class PlayTimeTrackingManager : ISharedPlaytimeManager, IPostInjec
         public bool Initialized;
 
         public readonly Dictionary<string, TimeSpan> TrackerTimes = new();
+
+        // Arcane-Start
+        public readonly Guid ContributionId = Guid.NewGuid();
+        public readonly Dictionary<string, TimeSpan> ContributionTimes = new();
+        public readonly Dictionary<string, TimeSpan> AcceptedContributions = new();
+        public readonly Dictionary<string, long> Sequences = new();
+        public readonly Dictionary<string, long> QueuedSequences = new();
+        public Task SaveTail = Task.CompletedTask;
+        // Arcane-End
 
         /// <summary>
         /// Set of trackers which are different from their DB values and need to be saved to DB.

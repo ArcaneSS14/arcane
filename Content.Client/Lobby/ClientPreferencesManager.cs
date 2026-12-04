@@ -27,6 +27,7 @@ namespace Content.Client.Lobby
 
         public GameSettings Settings { get; private set; } = default!;
         public PlayerPreferences Preferences { get; private set; } = default!;
+        private Dictionary<int, Guid> _profileSaveTokens = new(); // Arcane
 
         public void Initialize()
         {
@@ -44,6 +45,7 @@ namespace Content.Client.Lobby
             {
                 Settings = default!;
                 Preferences = default!;
+                _profileSaveTokens.Clear(); // Arcane
             }
         }
 
@@ -62,7 +64,9 @@ namespace Content.Client.Lobby
             _netManager.ClientSendMessage(msg);
         }
 
-        public void UpdateCharacter(ICharacterProfile profile, int slot)
+        public Guid GetProfileSaveToken(int slot) => _profileSaveTokens.GetValueOrDefault(slot); // Arcane
+
+        public void UpdateCharacter(ICharacterProfile profile, int slot, Guid? baselineToken = null) // Arcane-Edit: (profile, slot) > (profile, slot, baselineToken)
         {
             var collection = IoCManager.Instance!;
             profile.EnsureValid(_playerManager.LocalSession!, collection);
@@ -71,7 +75,8 @@ namespace Content.Client.Lobby
             var msg = new MsgUpdateCharacter
             {
                 Profile = profile,
-                Slot = slot
+                Slot = slot, // Arcane-Edit: Slot = slot > Slot = slot,
+                BaselineToken = baselineToken ?? GetProfileSaveToken(slot) // Arcane
             };
             _netManager.ClientSendMessage(msg);
         }
@@ -104,9 +109,14 @@ namespace Content.Client.Lobby
         {
             var characters = Preferences.Characters.Where(p => p.Key != slot);
             Preferences = Preferences.WithCharacters(characters); // Orion-Edit
+            // Arcane-Start
+            var baselineToken = _profileSaveTokens.GetValueOrDefault(slot);
+            _profileSaveTokens.Remove(slot);
+            // Arcane-End
             var msg = new MsgDeleteCharacter
             {
-                Slot = slot
+                Slot = slot, // Arcane-Edit: Slot = slot > Slot = slot,
+                BaselineToken = baselineToken // Arcane
             };
             _netManager.ClientSendMessage(msg);
         }
@@ -130,6 +140,7 @@ namespace Content.Client.Lobby
         {
             Preferences = message.Preferences;
             Settings = message.Settings;
+            _profileSaveTokens = message.ProfileSaveTokens; // Arcane
 
             OnServerDataLoaded?.Invoke();
         }

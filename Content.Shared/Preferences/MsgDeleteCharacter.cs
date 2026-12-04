@@ -14,15 +14,18 @@ namespace Content.Shared.Preferences
         public override MsgGroups MsgGroup => MsgGroups.Command;
 
         public int Slot;
+        public Guid BaselineToken; // Arcane
 
         public override void ReadFromBuffer(NetIncomingMessage buffer, IRobustSerializer serializer)
         {
             Slot = buffer.ReadInt32();
+            BaselineToken = new Guid(buffer.ReadBytes(16)); // Arcane
         }
 
         public override void WriteToBuffer(NetOutgoingMessage buffer, IRobustSerializer serializer)
         {
             buffer.Write(Slot);
+            buffer.Write(BaselineToken.ToByteArray()); // Arcane
         }
     }
 }

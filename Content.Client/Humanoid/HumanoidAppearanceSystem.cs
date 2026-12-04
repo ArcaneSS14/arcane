@@ -189,6 +189,10 @@ public sealed class HumanoidAppearanceSystem : SharedHumanoidAppearanceSystem
         {
             if (_markingManager.TryGetMarking(marking, out var prototype))
             {
+                // Arcane-Start: separate old hair controls are authoritative over a new build's flat projection
+                if (prototype.BodyPart is HumanoidVisualLayers.Hair or HumanoidVisualLayers.FacialHair)
+                    continue;
+                // Arcane-End
                 if (!prototype.ForcedColoring)
                 {
                     markings.AddBack(prototype.MarkingCategory, marking);

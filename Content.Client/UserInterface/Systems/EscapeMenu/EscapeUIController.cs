@@ -95,6 +95,7 @@ public sealed class EscapeUIController : UIController, IOnStateEntered<GameplayS
 
     public void OnStateEntered(GameplayState state)
     {
+        _preferencesManager.OnServerDataLoaded += OnServerPreferencesLoaded; // Arcane
         DebugTools.Assert(_escapeWindow == null);
 
         _escapeWindow = UIManager.CreateWindow<Options.UI.EscapeMenu>();
@@ -166,6 +167,7 @@ public sealed class EscapeUIController : UIController, IOnStateEntered<GameplayS
 
     public void OnStateExited(GameplayState state)
     {
+        _preferencesManager.OnServerDataLoaded -= OnServerPreferencesLoaded; // Arcane
         if (_escapeWindow != null)
         {
             _escapeWindow.Dispose();
@@ -299,9 +301,17 @@ public sealed class EscapeUIController : UIController, IOnStateEntered<GameplayS
         if (_profileEditor?.Profile == null || _profileEditor.CharacterSlot == null)
             return;
 
-        _preferencesManager.UpdateCharacter(_profileEditor.Profile, _profileEditor.CharacterSlot.Value);
+        _preferencesManager.UpdateCharacter(_profileEditor.Profile, _profileEditor.CharacterSlot.Value, _profileEditor.BaselineToken); // Arcane-Edit: (profile, slot) > (profile, slot, baselineToken)
         ReloadCharacterSetup();
     }
+
+    // Arcane-Start
+    private void OnServerPreferencesLoaded()
+    {
+        if (_profileEditor is not { IsDirty: true })
+            ReloadCharacterSetup();
+    }
+    // Arcane-End
 
     private void ReloadCharacterSetup()
     {

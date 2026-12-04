@@ -110,21 +110,30 @@ public sealed class PlayTimeAddOverallCommand : IConsoleCommand
             return;
         }
 
-        var minutes = PlayTimeCommandUtilities.CountMinutes(args[1]);
-
-        if (!_playerManager.TryGetSessionByUsername(args[0], out var player))
+        // Arcane-Edit-Start
+        try
         {
-            shell.WriteError(Loc.GetString("parse-session-fail", ("username", args[0])));
-            return;
+            var minutes = PlayTimeCommandUtilities.CountMinutes(args[1]);
+
+            if (!_playerManager.TryGetSessionByUsername(args[0], out var player))
+            {
+                shell.WriteError(Loc.GetString("parse-session-fail", ("username", args[0])));
+                return;
+            }
+
+            var overall = await _playTimeTracking.AddTimeToOverallPlaytime(player, TimeSpan.FromMinutes(minutes));
+
+            shell.WriteLine(Loc.GetString(
+                "cmd-playtime_addoverall-succeed",
+                ("username", args[0]),
+                ("time", overall)));
         }
-
-        _playTimeTracking.AddTimeToOverallPlaytime(player, TimeSpan.FromMinutes(minutes));
-        var overall = _playTimeTracking.GetOverallPlaytime(player);
-
-        shell.WriteLine(Loc.GetString(
-            "cmd-playtime_addoverall-succeed",
-            ("username", args[0]),
-            ("time", overall)));
+        catch (Exception exception)
+        {
+            Logger.ErrorS("play_time", exception.ToString());
+            shell.WriteError(Loc.GetString("cmd-playtime-save-failed"));
+        }
+        // Arcane-Edit-End
     }
 
     public CompletionResult GetCompletion(IConsoleShell shell, string[] args)
@@ -158,23 +167,32 @@ public sealed class PlayTimeAddRoleCommand : IConsoleCommand
             return;
         }
 
-        var userName = args[0];
-        if (!_playerManager.TryGetSessionByUsername(userName, out var player))
+        // Arcane-Edit-Start
+        try
         {
-            shell.WriteError(Loc.GetString("parse-session-fail", ("username", userName)));
-            return;
+            var userName = args[0];
+            if (!_playerManager.TryGetSessionByUsername(userName, out var player))
+            {
+                shell.WriteError(Loc.GetString("parse-session-fail", ("username", userName)));
+                return;
+            }
+
+            var role = args[1];
+
+            var m = PlayTimeCommandUtilities.CountMinutes(args[2]);
+
+            var time = await _playTimeTracking.AddTimeToTracker(player, role, TimeSpan.FromMinutes(m));
+            shell.WriteLine(Loc.GetString("cmd-playtime_addrole-succeed",
+                ("username", userName),
+                ("role", role),
+                ("time", time)));
         }
-
-        var role = args[1];
-
-        var m = PlayTimeCommandUtilities.CountMinutes(args[2]);
-
-        _playTimeTracking.AddTimeToTracker(player, role, TimeSpan.FromMinutes(m));
-        var time = _playTimeTracking.GetPlayTimeForTracker(player, role);
-        shell.WriteLine(Loc.GetString("cmd-playtime_addrole-succeed",
-            ("username", userName),
-            ("role", role),
-            ("time", time)));
+        catch (Exception exception)
+        {
+            Logger.ErrorS("play_time", exception.ToString());
+            shell.WriteError(Loc.GetString("cmd-playtime-save-failed"));
+        }
+        // Arcane-Edit-End
     }
 
     public CompletionResult GetCompletion(IConsoleShell shell, string[] args)

@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Content.Server.Connection;
 using Content.Server.Database;
+using Content.Server.Preferences.Managers;
 using Content.Shared._Arcane.DiscordRoles;
 using Robust.Server.Player;
 using Robust.Shared.Asynchronous;
@@ -17,9 +18,11 @@ public sealed class DiscordRoleManager : IPostInjectInit, ISharedDiscordRoleMana
     [Dependency] private readonly IPlayerManager _player = default!;
     [Dependency] private readonly ITaskManager _task = default!;
     [Dependency] private readonly UserDbDataManager _userDb = default!;
+    [Dependency] private readonly IServerPreferencesManager _preferences = default!;
 
     private readonly Dictionary<NetUserId, HashSet<DiscordRole>> _roles = new();
     private readonly Dictionary<NetUserId, HashSet<DiscordRole>> _roleOverrides = new();
+    private readonly Dictionary<NetUserId, ulong> _loadGenerations = new();
     private readonly DiscordRoleIdMap _roleIds = new(DiscordRoleIds.All);
 
     public event Action? RolesUpdated;
@@ -53,7 +56,7 @@ public sealed class DiscordRoleManager : IPostInjectInit, ISharedDiscordRoleMana
     public async Task ReloadRoles(ICommonSession player, CancellationToken cancel = default)
     {
         await LoadData(player, cancel);
-        SendRoles(player);
+        RefreshPlayerBenefits(player);
     }
 
     public void SetRoleOverride(NetUserId player, DiscordRole role, bool enabled)
@@ -76,17 +79,33 @@ public sealed class DiscordRoleManager : IPostInjectInit, ISharedDiscordRoleMana
             _roleOverrides.Remove(player);
 
         if (_player.TryGetSessionById(player, out var session))
-            SendRoles(session);
+            RefreshPlayerBenefits(session);
 
         RolesUpdated?.Invoke();
     }
 
     private async Task LoadData(ICommonSession player, CancellationToken cancel)
     {
+        var generation = _loadGenerations.GetValueOrDefault(player.UserId) + 1;
+        _loadGenerations[player.UserId] = generation;
         var roleIds = await _db.GetDiscordRoleIds(player.UserId, cancel);
         cancel.ThrowIfCancellationRequested();
+        if (_loadGenerations.GetValueOrDefault(player.UserId) != generation ||
+            !_player.TryGetSessionById(player.UserId, out var current) || !ReferenceEquals(current, player))
+            return;
+
         _roles[player.UserId] = _roleIds.Resolve(roleIds);
         RolesUpdated?.Invoke();
+    }
+
+    private void RefreshPlayerBenefits(ICommonSession player)
+    {
+        if (!_player.TryGetSessionById(player.UserId, out var current) || !ReferenceEquals(current, player))
+            return;
+
+        SendRoles(player);
+        if (_userDb.IsLoadComplete(player))
+            _preferences.FinishLoad(player);
     }
 
     private void FinishLoad(ICommonSession player)
@@ -96,6 +115,7 @@ public sealed class DiscordRoleManager : IPostInjectInit, ISharedDiscordRoleMana
 
     private void ClientDisconnected(ICommonSession player)
     {
+        _loadGenerations.Remove(player.UserId);
         _roles.Remove(player.UserId);
         _roleOverrides.Remove(player.UserId);
     }

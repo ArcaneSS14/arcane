@@ -16,7 +16,8 @@ namespace Content.Client.Lobby
         void Initialize();
         void SelectCharacter(ICharacterProfile profile);
         void SelectCharacter(int slot);
-        void UpdateCharacter(ICharacterProfile profile, int slot);
+        void UpdateCharacter(ICharacterProfile profile, int slot, Guid? baselineToken = null); // Arcane-Edit: (profile, slot) > (profile, slot, baselineToken)
+        Guid GetProfileSaveToken(int slot); // Arcane
         void CreateCharacter(ICharacterProfile profile);
         void DeleteCharacter(ICharacterProfile profile);
         void DeleteCharacter(int slot);

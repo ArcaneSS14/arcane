@@ -540,6 +540,10 @@ public abstract partial class SharedHumanoidAppearanceSystem : EntitySystem //go
         {
             if (_markingManager.TryGetMarking(marking, out var prototype))
             {
+                // Arcane-Start: old hair controls are authoritative over a new build's flat projection
+                if (prototype.BodyPart is HumanoidVisualLayers.Hair or HumanoidVisualLayers.FacialHair)
+                    continue;
+                // Arcane-End
                 if (!prototype.ForcedColoring)
                 {
                     AddMarking(uid, marking.MarkingId, marking.MarkingColors, false);

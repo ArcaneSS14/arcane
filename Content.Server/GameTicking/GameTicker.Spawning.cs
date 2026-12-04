@@ -417,6 +417,9 @@ namespace Content.Server.GameTicking
 
             _playTimeTrackings.PlayerRolesChanged(player);
 
+            // Arcane-Start: permissions may have changed after preferences were loaded.
+            character = (HumanoidCharacterProfile) character.Validated(player, IoCManager.Instance!);
+            // Arcane-End
             var mobMaybe = _stationSpawning.SpawnPlayerCharacterOnStation(station, jobId, character);
             DebugTools.AssertNotNull(mobMaybe);
             var mob = mobMaybe!.Value;
