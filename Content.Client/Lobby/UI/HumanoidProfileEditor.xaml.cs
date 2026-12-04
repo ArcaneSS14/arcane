@@ -118,6 +118,7 @@ namespace Content.Client.Lobby.UI
         /// The character slot for the current profile.
         /// </summary>
         public int? CharacterSlot;
+        internal Guid BaselineToken { get; private set; } // Arcane
 
         /// <summary>
         /// The work in progress profile being edited.
@@ -1348,9 +1349,13 @@ namespace Content.Client.Lobby.UI
         /// <summary>
         /// Sets the editor to the specified profile with the specified slot.
         /// </summary>
-        public void SetProfile(HumanoidCharacterProfile? profile, int? slot)
+        public void SetProfile(HumanoidCharacterProfile? profile, int? slot, bool keepBaseline = false) // Arcane-Edit: (profile, slot) > (profile, slot, keepBaseline)
         {
             Profile = profile?.Clone();
+            // Arcane-Start
+            if (!keepBaseline || CharacterSlot != slot)
+                BaselineToken = slot is { } index ? _preferencesManager.GetProfileSaveToken(index) : Guid.Empty;
+            // Arcane-End
             CharacterSlot = slot;
             IsDirty = false;
             JobOverride = null;
@@ -2579,7 +2584,7 @@ namespace Content.Client.Lobby.UI
         private void RandomizeEverything()
         {
             Profile = HumanoidCharacterProfile.Random();
-            SetProfile(Profile, CharacterSlot);
+            SetProfile(Profile, CharacterSlot, keepBaseline: true); // Arcane-Edit: (profile, CharacterSlot) > (profile, CharacterSlot, keepBaseline: true)
             SetDirty();
         }
 
@@ -2622,7 +2627,7 @@ namespace Content.Client.Lobby.UI
             {
                 var profile = _entManager.System<HumanoidAppearanceSystem>().FromStream(file, _playerManager.LocalSession!);
                 var oldProfile = Profile;
-                SetProfile(profile, CharacterSlot);
+                SetProfile(profile, CharacterSlot, keepBaseline: true); // Arcane-Edit: (profile, CharacterSlot) > (profile, CharacterSlot, keepBaseline: true)
 
                 IsDirty = !profile.MemberwiseEquals(oldProfile);
             }

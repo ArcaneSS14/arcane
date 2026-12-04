@@ -54,6 +54,7 @@ public sealed class ProfileConcurrencyTest
             Assert.That((await database.GetPlayerPreferencesAsync(user, default))!.Characters[0].Name,
                 Is.EqualTo(rawName), "Displaying the sanitized name must not rewrite the raw stored name.");
             var original = (HumanoidCharacterProfile) clientPrefs.Preferences.Characters[0];
+            var originalToken = clientPrefs.GetProfileSaveToken(0);
             var remote = original.WithOOCFlavorText("A separately accepted fictional OOC edit.");
             await database.SaveCharacterSlotAsync(user, remote, 0);
             await client.WaitPost(() =>
@@ -80,6 +81,13 @@ public sealed class ProfileConcurrencyTest
                 Assert.That(serverPrefs.GetPreferences(user).Characters[0].MemberwiseEquals(merged), Is.True);
                 Assert.That(savedEvents, Is.EqualTo(1));
             });
+
+            Assert.That(clientPrefs.GetProfileSaveToken(0), Is.Not.EqualTo(originalToken));
+            await client.WaitPost(() => clientPrefs.UpdateCharacter(
+                original.WithName("Outdated Editor Proposal"), 0, originalToken));
+            await pair.RunTicksSync(10);
+            await PoolManager.WaitUntil(client, () => clientPrefs.Preferences.Characters[0].Name == merged.Name);
+            Assert.That(serverPrefs.GetPreferences(user).Characters[0].MemberwiseEquals(merged), Is.True);
 
             var accepted = merged.WithName("Remote Fictional Person");
             await database.SaveCharacterSlotAsync(user, accepted, 0);

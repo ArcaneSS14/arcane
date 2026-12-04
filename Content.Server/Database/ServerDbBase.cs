@@ -61,17 +61,7 @@ namespace Content.Server.Database
             await using var transaction = await db.DbContext.Database.BeginTransactionAsync(cancel);
             await LockProfilePreferencesAsync(db.DbContext, userId, cancel);
             // Arcane-End
-            var prefs = await db.DbContext
-                .Preference
-                .Include(p => p.Profiles).ThenInclude(h => h.Jobs)
-                .Include(p => p.Profiles).ThenInclude(h => h.Antags)
-                .Include(p => p.Profiles).ThenInclude(h => h.Traits)
-                .Include(p => p.Profiles).ThenInclude(h => h.AltTitles) // Arcane
-                .Include(p => p.Profiles)
-                    .ThenInclude(h => h.Loadouts)
-                    .ThenInclude(l => l.Groups)
-                    .ThenInclude(group => group.Loadouts)
-                .AsSplitQuery()
+            var prefs = await QueryProfilePreferences(db.DbContext) // Arcane-Edit: db.DbContext.Preference.Include(...) > QueryProfilePreferences(db.DbContext)
                 .SingleOrDefaultAsync(p => p.UserId == userId.UserId, cancel);
 
             if (prefs is null)

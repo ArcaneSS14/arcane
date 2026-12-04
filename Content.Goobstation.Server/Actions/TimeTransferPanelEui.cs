@@ -21,7 +21,7 @@ public sealed partial class TimeTransferPanelEui : BaseEui
     [Dependency] private IAdminManager _adminMan = default!;
     [Dependency] private ILogManager _log = default!;
     [Dependency] private IPlayerLocator _playerLocator = default!;
-    [Dependency] private PlayTimeTrackingManager _playTimeTracking = default!; // Arcane-Edit: DB writer > queued playtime writer
+    [Dependency] private PlayTimeTrackingManager _playTimeTracking = default!; // Arcane-Edit: IServerDbManager _databaseMan > PlayTimeTrackingManager _playTimeTracking
 
     private readonly ISawmill _sawmill;
 
@@ -46,11 +46,11 @@ public sealed partial class TimeTransferPanelEui : BaseEui
         if (msg is not TimeTransferEuiMessage message)
             return;
 
-        TransferTime(message.PlayerId, message.TimeData, message.Overwrite);
+        _ = TransferTimeAsync(message.PlayerId, message.TimeData, message.Overwrite); // Arcane-Edit: TransferTime > TransferTimeAsync
     }
 
     // Arcane-Edit-Start
-    public async void TransferTime(string playerId, List<TimeTransferData> timeData, bool overwrite)
+    private async Task TransferTimeAsync(string playerId, List<TimeTransferData> timeData, bool overwrite)
     {
         try
         {
@@ -68,10 +68,7 @@ public sealed partial class TimeTransferPanelEui : BaseEui
                 return;
             }
 
-            if (overwrite)
-                await SetTime(playerData.UserId, timeData);
-            else
-                await AddTime(playerData.UserId, timeData);
+            await ChangeTimeAsync(playerData.UserId, timeData, overwrite);
         }
         catch (Exception exception)
         {
@@ -80,19 +77,9 @@ public sealed partial class TimeTransferPanelEui : BaseEui
         }
     }
 
-    public Task SetTime(NetUserId userId, List<TimeTransferData> timeData)
+    private async Task ChangeTimeAsync(NetUserId userId, List<TimeTransferData> timeData, bool overwrite)
     {
-        return ChangeTime(userId, timeData, overwrite: true);
-    }
-
-    public Task AddTime(NetUserId userId, List<TimeTransferData> timeData)
-    {
-        return ChangeTime(userId, timeData, overwrite: false);
-    }
-
-    private async Task ChangeTime(NetUserId userId, List<TimeTransferData> timeData, bool overwrite)
-    {
-        // Recheck after the asynchronous player lookup, including calls through the public methods.
+        // Permissions can change while the player lookup is awaiting the database.
         if (!_adminMan.HasAdminFlag(Player, AdminFlags.Host))
         {
             _sawmill.Warning($"{Player.Name} ({Player.UserId} tried to modify roles time without host flag)");

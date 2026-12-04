@@ -151,6 +151,34 @@ public sealed class PlayTimeTrackingManagerTests
     }
 
     [Test]
+    public async Task RejectedPlaytimeWriteDoesNotBlockLaterWritesOrShutdown()
+    {
+        var requests = 0;
+        var firstWrite = new TaskCompletionSource<IReadOnlyList<PlayTimeUpdate>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _database.Setup(db => db.ApplyPlayTimeWrites(It.IsAny<IReadOnlyCollection<PlayTimeWrite>>()))
+            .Returns(() => ++requests == 1
+                ? firstWrite.Task
+                : Task.FromResult(Acknowledge(120)));
+        await LoadSession();
+
+        var update = new PlayTimeUpdate(_session.Object.UserId, Tracker, TimeSpan.FromSeconds(20));
+        var rejected = _manager.AdjustPlayTimes([update], overwrite: false);
+        _manager.Shutdown();
+        Assert.That(_shutdown.IsCompleted, Is.False);
+
+        firstWrite.SetException(new ArgumentException("Invalid adjustment"));
+        var finished = await Task.WhenAny(rejected, Task.Delay(TimeSpan.FromSeconds(5)));
+        Assert.That(finished, Is.SameAs(rejected));
+        Assert.That(rejected.Exception?.GetBaseException(), Is.TypeOf<ArgumentException>());
+        await _shutdown.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await _manager.AdjustPlayTimes([update], overwrite: false).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.That(requests, Is.EqualTo(2));
+        Assert.That(_manager.GetOverallPlaytime(_session.Object), Is.EqualTo(TimeSpan.FromSeconds(120)));
+    }
+
+    [Test]
     public async Task SignedAdministrationAndSetStaySeparateFromSessionContributions()
     {
         var acknowledgedTotals = new Queue<int>([110, 95, 50, 55]);

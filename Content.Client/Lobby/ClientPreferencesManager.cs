@@ -64,7 +64,9 @@ namespace Content.Client.Lobby
             _netManager.ClientSendMessage(msg);
         }
 
-        public void UpdateCharacter(ICharacterProfile profile, int slot)
+        public Guid GetProfileSaveToken(int slot) => _profileSaveTokens.GetValueOrDefault(slot); // Arcane
+
+        public void UpdateCharacter(ICharacterProfile profile, int slot, Guid? baselineToken = null) // Arcane-Edit: (profile, slot) > (profile, slot, baselineToken)
         {
             var collection = IoCManager.Instance!;
             profile.EnsureValid(_playerManager.LocalSession!, collection);
@@ -73,8 +75,8 @@ namespace Content.Client.Lobby
             var msg = new MsgUpdateCharacter
             {
                 Profile = profile,
-                Slot = slot, // Arcane
-                BaselineToken = _profileSaveTokens.GetValueOrDefault(slot) // Arcane
+                Slot = slot, // Arcane-Edit: Slot = slot > Slot = slot,
+                BaselineToken = baselineToken ?? GetProfileSaveToken(slot) // Arcane
             };
             _netManager.ClientSendMessage(msg);
         }

@@ -1,7 +1,5 @@
 using System.Linq;
-using System.Linq.Expressions;
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using Content.Shared.Humanoid.Markings;
 
 namespace Content.Server.Database;
@@ -15,24 +13,22 @@ internal sealed class ProfileEditConflictException : Exception
 /// </summary>
 internal sealed class ProfileEditMerger
 {
-    private readonly ServerDbContext _context;
     private readonly Profile _current;
     private readonly Profile _stored;
     private readonly Profile _presented;
     private readonly Profile _proposed;
 
-    private ProfileEditMerger(ServerDbContext context, Profile current, ProfileEditBaseline baseline, Profile proposed)
+    private ProfileEditMerger(Profile current, ProfileEditBaseline baseline, Profile proposed)
     {
-        _context = context;
         _current = current;
         _stored = baseline.Stored;
         _presented = baseline.Presented;
         _proposed = proposed;
     }
 
-    public static void Apply(ServerDbContext context, Profile current, ProfileEditBaseline baseline, Profile proposed)
+    public static void Apply(Profile current, ProfileEditBaseline baseline, Profile proposed)
     {
-        var merger = new ProfileEditMerger(context, current, baseline, proposed);
+        var merger = new ProfileEditMerger(current, baseline, proposed);
         merger.Apply();
     }
 
@@ -108,40 +104,40 @@ internal sealed class ProfileEditMerger
 
     private void Apply()
     {
-        Scalar(profile => profile.CharacterName);
-        Scalar(profile => profile.FlavorText);
-        Scalar(profile => profile.OOCFlavorText);
-        Scalar(profile => profile.CharacterFlavorText);
-        Scalar(profile => profile.GreenFlavorText);
-        Scalar(profile => profile.YellowFlavorText);
-        Scalar(profile => profile.RedFlavorText);
-        Scalar(profile => profile.TagsFlavorText);
-        Scalar(profile => profile.LinksFlavorText);
-        Scalar(profile => profile.NSFWFlavorText);
-        Scalar(profile => profile.NSFWOOCFlavorText);
-        Scalar(profile => profile.NSFWLinksFlavorText);
-        Scalar(profile => profile.NSFWTagsFlavorText);
-        Scalar(profile => profile.Age);
-        Scalar(profile => profile.Sex);
-        Scalar(profile => profile.Gender);
-        Scalar(profile => profile.Species);
-        Scalar(profile => profile.CustomSpeciesName);
-        Scalar(profile => profile.Height);
-        Scalar(profile => profile.Width);
-        Scalar(profile => profile.Voice);
-        Scalar(profile => profile.BarkVoice);
-        Scalar(profile => profile.ErpPreference);
-        Scalar(profile => profile.EarsAboveHair);
-        Scalar(profile => profile.HairName);
-        Scalar(profile => profile.HairColor);
-        Scalar(profile => profile.HairGradientEnabled);
-        Scalar(profile => profile.HairGradientData);
-        Scalar(profile => profile.FacialHairName);
-        Scalar(profile => profile.FacialHairColor);
-        Scalar(profile => profile.EyeColor);
-        Scalar(profile => profile.SkinColor);
-        Scalar(profile => profile.SpawnPriority);
-        Scalar(profile => profile.PreferenceUnavailable);
+        Scalar(p => p.CharacterName, (p, value) => p.CharacterName = value);
+        Scalar(p => p.FlavorText, (p, value) => p.FlavorText = value);
+        Scalar(p => p.OOCFlavorText, (p, value) => p.OOCFlavorText = value);
+        Scalar(p => p.CharacterFlavorText, (p, value) => p.CharacterFlavorText = value);
+        Scalar(p => p.GreenFlavorText, (p, value) => p.GreenFlavorText = value);
+        Scalar(p => p.YellowFlavorText, (p, value) => p.YellowFlavorText = value);
+        Scalar(p => p.RedFlavorText, (p, value) => p.RedFlavorText = value);
+        Scalar(p => p.TagsFlavorText, (p, value) => p.TagsFlavorText = value);
+        Scalar(p => p.LinksFlavorText, (p, value) => p.LinksFlavorText = value);
+        Scalar(p => p.NSFWFlavorText, (p, value) => p.NSFWFlavorText = value);
+        Scalar(p => p.NSFWOOCFlavorText, (p, value) => p.NSFWOOCFlavorText = value);
+        Scalar(p => p.NSFWLinksFlavorText, (p, value) => p.NSFWLinksFlavorText = value);
+        Scalar(p => p.NSFWTagsFlavorText, (p, value) => p.NSFWTagsFlavorText = value);
+        Scalar(p => p.Age, (p, value) => p.Age = value);
+        Scalar(p => p.Sex, (p, value) => p.Sex = value);
+        Scalar(p => p.Gender, (p, value) => p.Gender = value);
+        Scalar(p => p.Species, (p, value) => p.Species = value);
+        Scalar(p => p.CustomSpeciesName, (p, value) => p.CustomSpeciesName = value);
+        Scalar(p => p.Height, (p, value) => p.Height = value);
+        Scalar(p => p.Width, (p, value) => p.Width = value);
+        Scalar(p => p.Voice, (p, value) => p.Voice = value);
+        Scalar(p => p.BarkVoice, (p, value) => p.BarkVoice = value);
+        Scalar(p => p.ErpPreference, (p, value) => p.ErpPreference = value);
+        Scalar(p => p.EarsAboveHair, (p, value) => p.EarsAboveHair = value);
+        Scalar(p => p.HairName, (p, value) => p.HairName = value);
+        Scalar(p => p.HairColor, (p, value) => p.HairColor = value);
+        Scalar(p => p.HairGradientEnabled, (p, value) => p.HairGradientEnabled = value);
+        Scalar(p => p.HairGradientData, (p, value) => p.HairGradientData = value);
+        Scalar(p => p.FacialHairName, (p, value) => p.FacialHairName = value);
+        Scalar(p => p.FacialHairColor, (p, value) => p.FacialHairColor = value);
+        Scalar(p => p.EyeColor, (p, value) => p.EyeColor = value);
+        Scalar(p => p.SkinColor, (p, value) => p.SkinColor = value);
+        Scalar(p => p.SpawnPriority, (p, value) => p.SpawnPriority = value);
+        Scalar(p => p.PreferenceUnavailable, (p, value) => p.PreferenceUnavailable = value);
 
         Rows(_current.Jobs, _stored.Jobs, _presented.Jobs, _proposed.Jobs, row => row.JobName, row => row.Priority);
         Rows(_current.Antags, _stored.Antags, _presented.Antags, _proposed.Antags, row => row.AntagName, row => row.AntagName);
@@ -155,15 +151,14 @@ internal sealed class ProfileEditMerger
         MergeLoadouts();
     }
 
-    private void Scalar<T>(Expression<Func<Profile, T>> field)
+    private void Scalar<T>(Func<Profile, T> read, Action<Profile, T> write)
     {
-        var read = field.Compile();
         var shown = read(_presented);
         var desired = read(_proposed);
         if (EqualityComparer<T>.Default.Equals(shown, desired))
             return;
         var value = MergeValue(read(_current), read(_stored), shown, desired);
-        _context.Entry(_current).Property(field).CurrentValue = value;
+        write(_current, value);
     }
 
     private static T MergeValue<T>(T current, T stored, T presented, T proposed)

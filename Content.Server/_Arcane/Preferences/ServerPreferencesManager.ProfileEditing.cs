@@ -11,7 +11,7 @@ namespace Content.Server.Preferences.Managers;
 
 public sealed partial class ServerPreferencesManager
 {
-    [Dependency] private readonly IChatManager _profileChat = default!;
+    [Dependency] private IChatManager _profileChat = default!;
 
     private sealed record ProfileSaveSnapshot(int Slot, ProfileEditBaseline Baseline);
 

@@ -1,4 +1,6 @@
 // Arcane-Start
+using System.Data.Common;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Content.Server.Database;
@@ -8,6 +10,9 @@ namespace Content.Server.Players.PlayTimeTracking;
 
 public sealed partial class PlayTimeTrackingManager
 {
+    private const int ShutdownPlayTimeAttempts = 4;
+    private volatile bool _stoppingPlayTime;
+
     private Task QueueContributionSnapshot(ICommonSession session, PlayTimeData data)
     {
         var writes = new List<PlayTimeWrite>();
@@ -51,7 +56,7 @@ public sealed partial class PlayTimeTrackingManager
                 continue;
 
             FlushSingleTracker(data, _timing.RealTime);
-            QueueContributionSnapshot(session, data);
+            TrackPending(QueueContributionSnapshot(session, data));
             var queued = QueuePlayTimeWrites(session, data, writes);
             TrackPending(queued);
             return queued;
@@ -75,43 +80,75 @@ public sealed partial class PlayTimeTrackingManager
         Task previous,
         PlayTimeWrite[] writes)
     {
-        await previous;
-        var retryDelay = TimeSpan.FromSeconds(1);
+        await previous.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+
+        IReadOnlyList<PlayTimeUpdate> totals;
+        var attempts = 0;
+        var retryDelaySeconds = 1;
         while (true)
         {
             try
             {
-                var totals = await _db.ApplyPlayTimeWrites(writes);
+                attempts = Math.Min(attempts + 1, ShutdownPlayTimeAttempts);
+                totals = await _db.ApplyPlayTimeWrites(writes);
+                break;
+            }
+            catch (Exception exception) when (IsRetryablePlayTimeFailure(exception)
+                && (!_stoppingPlayTime || attempts < ShutdownPlayTimeAttempts))
+            {
+                if (attempts == 1)
+                    _sawmill.Warning($"Playtime write {writes[0].OperationId} will retry: {exception.Message}");
+
+                // The database may have committed before the connection failed. Keep the operation ID.
+                await Task.Delay(TimeSpan.FromSeconds(retryDelaySeconds));
+                retryDelaySeconds = Math.Min(retryDelaySeconds * 2, 30);
+            }
+            catch
+            {
                 if (data != null)
                 {
                     foreach (var write in writes)
                     {
-                        if (write.Kind != PlayTimeWriteKind.Contribution)
-                            continue;
-                        data.AcceptedContributions[write.Tracker] = write.Value;
-                        if (data.Sequences[write.Tracker] == write.Sequence)
-                            data.DbTrackersDirty.Remove(write.Tracker);
+                        if (write.Kind == PlayTimeWriteKind.Contribution
+                            && data.QueuedSequences.GetValueOrDefault(write.Tracker) == write.Sequence)
+                            data.QueuedSequences.Remove(write.Tracker);
                     }
-
-                    foreach (var total in totals)
-                    {
-                        var pending = data.ContributionTimes.GetValueOrDefault(total.Tracker)
-                                      - data.AcceptedContributions.GetValueOrDefault(total.Tracker);
-                        data.TrackerTimes[total.Tracker] = total.Time + pending;
-                    }
-                    if (session != null && _playTimeData.TryGetValue(session, out var current) && ReferenceEquals(current, data))
-                        QueueSendTimers(session);
                 }
-                return;
-            }
-            catch (Exception exception)
-            {
-                // Keep the exact same payload even if the transaction committed before its acknowledgement was lost.
-                _sawmill.Error($"Playtime write {writes[0].OperationId} failed; retaining it for retry: {exception}");
-                await Task.Delay(retryDelay);
-                retryDelay = TimeSpan.FromSeconds(Math.Min(retryDelay.TotalSeconds * 2, 30));
+                throw;
             }
         }
+
+        if (data == null)
+            return;
+
+        foreach (var write in writes)
+        {
+            if (write.Kind != PlayTimeWriteKind.Contribution)
+                continue;
+            data.AcceptedContributions[write.Tracker] = write.Value;
+            if (data.Sequences[write.Tracker] == write.Sequence)
+                data.DbTrackersDirty.Remove(write.Tracker);
+        }
+
+        foreach (var total in totals)
+        {
+            var pending = data.ContributionTimes.GetValueOrDefault(total.Tracker)
+                          - data.AcceptedContributions.GetValueOrDefault(total.Tracker);
+            data.TrackerTimes[total.Tracker] = total.Time + pending;
+        }
+        if (session != null && _playTimeData.TryGetValue(session, out var current) && ReferenceEquals(current, data))
+            QueueSendTimers(session);
+    }
+
+    private static bool IsRetryablePlayTimeFailure(Exception exception)
+    {
+        return exception switch
+        {
+            DbException { IsTransient: true } or IOException or TimeoutException => true,
+            DbException => false,
+            _ when exception.InnerException is { } cause => IsRetryablePlayTimeFailure(cause),
+            _ => false,
+        };
     }
 }
 // Arcane-End

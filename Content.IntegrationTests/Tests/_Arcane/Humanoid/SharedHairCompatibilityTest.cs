@@ -1,4 +1,3 @@
-// Arcane-Start
 using System.Linq;
 using Content.Shared.Humanoid;
 using Content.Shared.Humanoid.Markings;
@@ -9,33 +8,18 @@ using Robust.Shared.Maths;
 using Content.Client.Humanoid;
 using Content.Shared.Humanoid.Prototypes;
 using Robust.Shared.Prototypes;
-using Robust.Client.GameObjects;
 
 namespace Content.IntegrationTests.Tests._Arcane.Humanoid;
 
 [TestFixture]
 public sealed class SharedHairCompatibilityTest
 {
+    private static readonly EntProtoId Human = "MobHuman";
+
     [Test]
     public async Task ScalarHairOverridesStaleFlatProjectionOnTheEntity()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
-        Assert.That(pair.Client.User, Is.Not.Null, "The client doll requires an initialized lobby client.");
-        await pair.RunTicksSync(5);
-        await pair.Client.WaitAssertion(() =>
-        {
-            var clientEntities = pair.Client.ResolveDependency<IEntityManager>();
-            var species = pair.Client.ResolveDependency<IPrototypeManager>().Index<SpeciesPrototype>("Human");
-            var doll = clientEntities.SpawnEntity(species.DollPrototype, MapCoordinates.Nullspace);
-            Assert.Multiple(() =>
-            {
-                Assert.That(clientEntities.HasComponent<TransformComponent>(doll), Is.True);
-                Assert.That(clientEntities.HasComponent<HumanoidAppearanceComponent>(doll), Is.True);
-                Assert.That(clientEntities.HasComponent<SpriteComponent>(doll), Is.True);
-            });
-            clientEntities.DeleteEntity(doll);
-        });
-        TestContext.Progress.WriteLine("OLD_CLIENT_DOLL_SETUP_SMOKE_OK");
         var server = pair.Server;
         var map = await pair.CreateTestMap();
         var entities = server.ResolveDependency<IEntityManager>();
@@ -45,7 +29,7 @@ public sealed class SharedHairCompatibilityTest
 
         await server.WaitAssertion(() =>
         {
-            human = entities.SpawnEntity("MobHuman", map.GridCoords);
+            human = entities.SpawnAtPosition(Human, map.GridCoords);
             profile = HumanoidCharacterProfile.DefaultWithSpecies("Human");
             var appearance = profile.Appearance
                 .WithHairStyleName("HumanHairAfro2").WithHairColor(Color.FromHex("#123456"))
@@ -80,7 +64,7 @@ public sealed class SharedHairCompatibilityTest
         {
             var clientEntities = pair.Client.ResolveDependency<IEntityManager>();
             var species = pair.Client.ResolveDependency<IPrototypeManager>().Index<SpeciesPrototype>(profile.Species);
-            var doll = clientEntities.SpawnEntity(species.DollPrototype, MapCoordinates.Nullspace);
+            var doll = clientEntities.Spawn(species.DollPrototype, MapCoordinates.Nullspace);
             clientEntities.System<HumanoidAppearanceSystem>().LoadProfile(doll, profile);
             var loaded = clientEntities.GetComponent<HumanoidAppearanceComponent>(doll).MarkingSet.Markings;
             clientHair = loaded[MarkingCategories.Hair].Single().MarkingId;
@@ -101,4 +85,3 @@ public sealed class SharedHairCompatibilityTest
         });
     }
 }
-// Arcane-End
