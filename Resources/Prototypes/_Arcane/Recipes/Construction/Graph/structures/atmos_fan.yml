@@ -21,6 +21,7 @@
       - !type:GivePrototype
         prototype: SheetSteel1
         amount: 5
+      - !type:GivePrototype
         prototype: IngotSilver1
         amount: 10
       - !type:DeleteEntity {}
@@ -51,6 +52,7 @@
       - !type:GivePrototype
         prototype: SheetSteel1
         amount: 5
+      - !type:GivePrototype
         prototype: IngotSilver1
         amount: 10
       - !type:DeleteEntity {}
