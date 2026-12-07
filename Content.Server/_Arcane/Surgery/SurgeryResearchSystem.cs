@@ -1,6 +1,7 @@
 using Content.Server.Research.Systems;
 using Content.Server.Station.Systems;
 using Content.Shared._Arcane.Surgery;
+using Content.Shared._Shitmed.Autodoc.Components;
 using Content.Shared._Shitmed.Medical.Surgery;
 using Content.Shared.Hands.Components;
 using Content.Shared.Humanoid;
@@ -60,6 +61,9 @@ public sealed partial class SurgeryResearchSystem : SharedSurgeryResearchSystem
     public bool TryGetSurgeonServer(EntityUid surgeon, out Entity<ResearchServerComponent, TechnologyDatabaseComponent> server)
     {
         server = default;
+        if (HasComp<AutodocComponent>(surgeon))
+            return TryGetStationServer(_station.GetOwningStation(surgeon), out server);
+
         Entity<ResearchServerComponent, TechnologyDatabaseComponent>? crewServer = null;
         Entity<ResearchServerComponent, TechnologyDatabaseComponent>? factionServer = null;
         var query = EntityQueryEnumerator<SurgeryResearchServerComponent, ResearchServerComponent, TechnologyDatabaseComponent>();
@@ -79,6 +83,24 @@ public sealed partial class SurgeryResearchSystem : SharedSurgeryResearchSystem
             return false;
 
         server = found;
+        return true;
+    }
+
+    private bool TryGetStationServer(EntityUid? station, out Entity<ResearchServerComponent, TechnologyDatabaseComponent> server)
+    {
+        server = default;
+        Entity<ResearchServerComponent, TechnologyDatabaseComponent>? found = null;
+        var query = EntityQueryEnumerator<SurgeryResearchServerComponent, ResearchServerComponent, TechnologyDatabaseComponent>();
+        while (station != null && query.MoveNext(out var uid, out _, out var research, out var database))
+        {
+            if (_station.GetOwningStation(uid) == station)
+                Pick(ref found, (uid, research, database));
+        }
+
+        if (found is not { } result)
+            return false;
+
+        server = result;
         return true;
     }
 

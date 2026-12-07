@@ -144,4 +144,10 @@
     speed: 1.5
   - type: SurgeryMultitool
     speed: 1.5
+  - type: SurgeryWirecutter
+    speed: 1.5
+  - type: SurgeryWelder
+    speed: 1.5
+  - type: SurgeryCable
+    speed: 1.5
   # Arcane-End
