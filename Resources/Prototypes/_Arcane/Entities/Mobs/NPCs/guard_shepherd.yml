@@ -10,28 +10,22 @@
     drawdepth: Mobs
     sprite: _Arcane/Mobs/Animals/guard_shepherd.rsi
     layers:
-    - state: sit
-      map: ["enum.DamageStateVisualLayers.Base", "movement"]
-    - state: dead
-      map: ["enum.DamageStateVisualLayers.BaseUnshaded"]
-      visible: false
-  - type: SpriteMovement
-    movementLayers:
-      movement:
-        state: stand
-    noMovementLayers:
-      movement:
-        state: sit
+    - state: stand
+      map: ["enum.DamageStateVisualLayers.Base"]
+  - type: GuardShepherdSitting
+  - type: ActionGrant
+    actions:
+    - ActionGuardShepherdSit
   - type: DamageStateVisuals
     states:
       Alive:
-        Base: sit
+        Base: stand
       SoftCritical:
-        BaseUnshaded: dead
+        Base: dead
       HardCritical:
-        BaseUnshaded: dead
+        Base: dead
       Dead:
-        BaseUnshaded: dead
+        Base: dead
   - type: InputMover
   - type: MobMover
   - type: NpcFactionMember
