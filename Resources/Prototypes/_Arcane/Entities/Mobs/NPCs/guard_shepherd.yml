@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+- type: entity
+  parent: MobCorgiBase
+  id: MobArcaneGuardShepherd
+  name: guard shepherd
+  description: A German shepherd trained to guard the station.
+  components:
+  - type: Sprite
+    drawdepth: Mobs
+    sprite: _Arcane/Mobs/Animals/guard_shepherd.rsi
+    layers:
+    - state: sit
+      map: ["enum.DamageStateVisualLayers.Base", "movement"]
+    - state: dead
+      map: ["enum.DamageStateVisualLayers.BaseUnshaded"]
+      visible: false
+  - type: SpriteMovement
+    movementLayers:
+      movement:
+        state: stand
+    noMovementLayers:
+      movement:
+        state: sit
+  - type: DamageStateVisuals
+    states:
+      Alive:
+        Base: sit
+      SoftCritical:
+        BaseUnshaded: dead
+      HardCritical:
+        BaseUnshaded: dead
+      Dead:
+        BaseUnshaded: dead
+  - type: InputMover
+  - type: MobMover
+  - type: NpcFactionMember
+    factions:
+    - NanoTrasen
+  - type: HTN
+    rootTask:
+      task: SimpleHostileCompound
+  - type: MeleeWeapon
+    hidden: true
+    angle: 0
+    animation: WeaponArcBite
+    soundHit:
+      path: /Audio/Effects/bite.ogg
+    damage:
+      types:
+        Piercing: 5
+        Slash: 5
+  - type: LanguageKnowledge
+    speaks:
+    - Dog
+    understands:
+    - Dog
+    - TauCetiBasic
+  - type: Butcherable
+    spawned:
+    - id: FoodMeat
+      amount: 3
