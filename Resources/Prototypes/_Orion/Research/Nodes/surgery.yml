@@ -157,6 +157,7 @@
   - EnergyCautery
   - AdvancedRetractor
   - AutodocCircuitboard
+  - AutodocUpgradeKitBluespace # Arcane
   # Arcane-Start
   genericUnlocks:
   - unlockDescription: research-technology-unlock-surgery-tend-wounds-combo-femto
