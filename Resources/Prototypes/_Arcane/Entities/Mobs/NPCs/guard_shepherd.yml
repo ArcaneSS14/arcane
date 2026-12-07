@@ -71,6 +71,7 @@
         Slash: 7.5
   - type: Shoving
     staminaDamage: 40
+    scaleStaminaDamageByMass: false
   - type: ReplacementAccent
     accent: ArcaneGuardShepherd
   - type: LanguageKnowledge

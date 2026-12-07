@@ -1065,10 +1065,14 @@ public abstract partial class SharedMeleeWeaponSystem : EntitySystem // Goob - p
     // Goob - Shove Rework shove stamina damage based on mass
     private float CalculateShoveStaminaDamage(EntityUid disarmer, EntityUid disarmed)
     {
-        var baseStaminaDamage = TryComp<ShovingComponent>(disarmer, out var shoving) ? shoving.StaminaDamage : ShovingComponent.DefaultStaminaDamage;
+        TryComp<ShovingComponent>(disarmer, out var shoving);
+        var baseStaminaDamage = shoving?.StaminaDamage ?? ShovingComponent.DefaultStaminaDamage;
+
+        if (shoving is { ScaleStaminaDamageByMass: false })
+            return baseStaminaDamage;
 
         return baseStaminaDamage * DampenedMassContest(disarmer, disarmed); // Arcane-Edit
-}
+    }
 
     // Arcane-Start
     /// <summary>

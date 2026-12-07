@@ -11,11 +11,16 @@ public sealed partial class ShovingComponent : Component
     public const float DefaultStaminaDamage = 10f; // WWDP shoving
 
     /// <summary>
-    ///     Amount of stamina damage dealt on successful shove if the attacker has a 100% chance to shove the target.
-    ///     If the chance is less than 100% (which it almost always is), the damage is multiplied by the chance.
+    ///     Base stamina damage dealt by a successful shove.
     /// </summary>
     [DataField]
     public float StaminaDamage = DefaultStaminaDamage;
+
+    /// <summary>
+    ///     Whether shove stamina damage scales with the relative mass of the attacker and the target.
+    /// </summary>
+    [DataField]
+    public bool ScaleStaminaDamageByMass = true; // Arcane
 
     /// <summary>
     ///     Added to the shove/disarm chance on attacks done by this mob, acts opposite to DisarmMalus for targets.
