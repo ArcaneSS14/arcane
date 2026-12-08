@@ -262,11 +262,9 @@
         ignoreResistances: true
         damage:
           groups:
-          # Arcane-Edit-Start
-            Burn: -5
-            Toxin: -10
-            Brute: -5
-          # Arcane-Edit-End
+            Burn: -20
+            Toxin: -50
+            Brute: -20
       - !type:PopupMessage
         conditions:
         - !type:ReagentCondition
@@ -279,16 +277,12 @@
         visualType: Medium
         messages: [ "effect-sleepy" ]
         probability: 0.01
-      - !type:GenericStatusEffect
+      - !type:ModifyStatusEffect # Arcane-Edit: Healium sleep is not shortened by Nitrosyl Plasmide.
         conditions:
         - !type:ReagentCondition
           reagent: Healium
           min: 8
-        - !type:BloodReagentThresholdCondition
-          reagent: NitrosylPlasmide
-          max: 0.01
-        key: ForcedSleep
-        component: ForcedSleeping
+        effectProto: StatusEffectForcedSleeping # Arcane-Edit
         time: 1
         type: Add
       - !type:Drunk
@@ -322,11 +316,9 @@
         ignoreResistances: true
         damage:
           groups:
-          # Arcane-Edit-Start
-            Burn: -5
-            Toxin: -10
-            Brute: -5
-          # Arcane-Edit-End
+            Burn: -20
+            Toxin: -50
+            Brute: -20
       - !type:PopupMessage
         conditions:
         - !type:ReagentCondition
@@ -339,16 +331,12 @@
         visualType: Medium
         messages: [ "effect-sleepy" ]
         probability: 0.1 # Arcane-Edit
-      - !type:GenericStatusEffect
+      - !type:ModifyStatusEffect # Arcane-Edit: Healium sleep is not shortened by Nitrosyl Plasmide.
         conditions:
         - !type:ReagentCondition
           reagent: Healium
           min: 8
-        - !type:BloodReagentThresholdCondition
-          reagent: NitrosylPlasmide
-          max: 0.1 # Arcane-Edit
-        key: ForcedSleep
-        component: ForcedSleeping
+        effectProto: StatusEffectForcedSleeping # Arcane-Edit
         time: 1
         type: Add
       - !type:Drunk
@@ -385,13 +373,13 @@
           reagent: Nitrium
           min: 8
           max: 12
-        speedModifier: 1.3 # Arcane-Edit
+        speedModifier: 1.4
       - !type:NitriumMovespeedModifier
         conditions:
         - !type:ReagentCondition
           reagent: Nitrium
           min: 12
-        speedModifier: 1.4 # Arcane-Edit
+        speedModifier: 1.6
       - !type:AddReagentToBlood
         conditions:
         - !type:ReagentCondition
@@ -435,13 +423,13 @@
           reagent: Nitrium
           min: 8
           max: 12
-        speedModifier: 1.3 # Arcane-Edit
+        speedModifier: 1.4
       - !type:NitriumMovespeedModifier
         conditions:
         - !type:ReagentCondition
           reagent: Nitrium
           min: 12
-        speedModifier: 1.4 # Arcane-Edit
+        speedModifier: 1.6
       - !type:AddReagentToBlood
         conditions:
         - !type:MetabolizerTypeCondition # Fuck you
