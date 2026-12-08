@@ -39,12 +39,14 @@ public sealed partial class BlobChemSwapMenu : DefaultWindow
 
     protected override void EnteredTree()
     {
+        base.EnteredTree();
         UpdateGrid();
     }
 
     protected override void ExitedTree()
     {
         ClearGrid();
+        base.ExitedTree();
     }
 
     private static readonly EntProtoId NormalBlobTile = "NormalBlobTile";
