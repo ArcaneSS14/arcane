@@ -11,13 +11,6 @@
     understands:
     - TauCetiBasic
     - Xeno
-  - type: Respirator
-    damage:
-      types:
-        Asphyxiation: 0.2
-    damageRecovery:
-      types:
-        Asphyxiation: -1.0
     maxSaturation: 50
     minSaturation: 40
   - type: Vocal
