@@ -430,26 +430,28 @@
   - ClothingShoesBootsJump
   position: 14,0
 
-- type: technology
-  id: UpgradeKits
-  name: research-technology-upgrade-kits-name
-  description: research-technology-upgrade-kits-desc
-  icon:
-    sprite: _DV/Objects/Tools/lathe_upgrade_kit.rsi
-    state: icon
-  discipline: Engineering
-  tier: 4
-  announceChannels:
-  - Engineering
-  - Science
-  pointCosts:
-  - type: General
-    amount: 10000
-  technologyPrerequisites:
-  - AdvancedParts
-  recipeUnlocks:
-  - AutodocUpgradeKitBluespace
-  position: 11,6
+# Arcane-Edit-Start: Removed
+#- type: technology
+#  id: UpgradeKits
+#  name: research-technology-upgrade-kits-name
+#  description: research-technology-upgrade-kits-desc
+#  icon:
+#    sprite: _DV/Objects/Tools/lathe_upgrade_kit.rsi
+#    state: icon
+#  discipline: Engineering
+#  tier: 4
+#  announceChannels:
+#  - Engineering
+#  - Science
+#  pointCosts:
+#  - type: General
+#    amount: 10000
+#  technologyPrerequisites:
+#  - AdvancedParts
+#  recipeUnlocks:
+#  - AutodocUpgradeKitBluespace
+#  position: 11,6
+# Arcane-Edit-End
 
 - type: technology
   id: EnergyManipulationAdvanced

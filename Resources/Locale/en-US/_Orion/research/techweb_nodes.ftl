@@ -212,8 +212,10 @@ research-technology-parts-vortex-name = Vortex Components
 research-technology-parts-vortex-desc = Advanced power cells using vortex crystal technology.
 research-technology-localized-magnetism-name = Localized Magnetism
 research-technology-localized-magnetism-desc = Personal anti-slip and microgravity mobility equipment.
-research-technology-upgrade-kits-name = Upgrade Kits
-research-technology-upgrade-kits-desc = Specialized kits for upgrading machinery and automation systems.
+# Arcane-Edit-Start: Removed
+#research-technology-upgrade-kits-name = Upgrade Kits
+#research-technology-upgrade-kits-desc = Specialized kits for upgrading machinery and automation systems.
+# Arcane-Edit-End
 research-technology-energy-manipulation-advanced-name = Advanced Energy Manipulation
 research-technology-energy-manipulation-advanced-desc = Higher-grade charging and recharging technology.
 research-technology-combat-hud-name = Combat HUD
