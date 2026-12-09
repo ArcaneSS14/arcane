@@ -58,7 +58,7 @@
 #    damageModifierSet: HumanoidXenomorph # Arcane-Edit
   - type: BlockInjection
   - type: NightVision
-    color: "#44944A"
+    color: "#60c268"
     toggleAction: ToggleNightVision
 # Старая система оффов. Здесь испольуется WoundableVisuals, которая не требует оффов и работает на всех частях тела. Оверлэй пропиывюатся в самих огранах.
 #  - type: DamageVisuals
