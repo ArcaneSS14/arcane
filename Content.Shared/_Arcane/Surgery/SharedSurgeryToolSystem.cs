@@ -25,6 +25,7 @@ using Content.Shared.Nutrition.Components;
 using Content.Shared.Popups;
 using Content.Shared.Radio.EntitySystems;
 using Content.Shared.Repairable;
+using Content.Shared.Tag;
 using Content.Shared.Tools.Systems;
 using Content.Shared.Wires;
 using Robust.Shared.Configuration;
@@ -52,8 +53,11 @@ public abstract partial class SharedSurgeryToolSystem : EntitySystem
     [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private RoboticSurgerySystem _roboticSurgery = default!;
     [Dependency] private SharedSurgerySystem _surgery = default!;
+    [Dependency] private TagSystem _tag = default!;
     [Dependency] private SurgeryToolExamineSystem _toolExamine = default!;
     [Dependency] private SharedToolSystem _tool = default!;
+
+    private static readonly ProtoId<TagPrototype> SurgeryToolTag = "SurgeryTool";
 
     private bool _canOperateOnSelf;
 
@@ -83,16 +87,26 @@ public abstract partial class SharedSurgeryToolSystem : EntitySystem
             && !(TryComp(ent, out RepairableComponent? repairable) && _tool.HasQuality(tool, repairable.QualityNeeded));
         if (args.Handled
             || IsOffering(user)
-            || IsButchering(ent, tool)
-            || !CanOperate(ent, user, surgical)
-            || !TryGetTargetPart(ent, user, out var part, out var missing))
+            || !CanOperate(ent, user, surgical))
             return;
 
-        var options = GetPlannedOption(ent, part, missing, user, tool) is { } planned
+        var canButcher = IsButchering(ent, tool);
+        // Improvised tools can have surgery components too; only tagged instruments default to surgery.
+        var preferButchering = canButcher && !_tag.HasTag(tool, SurgeryToolTag);
+        args.Handled = (canButcher && !preferButchering)
+            || (HasComp<EdibleComponent>(tool) && (HasComp<OrganComponent>(tool) || HasComp<BodyPartComponent>(tool)));
+
+        if (!TryGetTargetPart(ent, user, out var part, out var missing))
+            return;
+
+        var plannedOption = GetPlannedOption(ent, part, missing, user, tool);
+        if (preferButchering && plannedOption == null)
+            return;
+
+        var options = plannedOption is { } planned
             ? new List<SurgeryToolOption> { planned }
             : scanner ? new List<SurgeryToolOption>() : GetToolOptions(ent, part, user, tool, missing);
 
-        // Surgery tools may have their own use on a patient, so a click with nothing to do is left to them.
         if (options.Count == 0)
         {
             // A held part would otherwise be fed to the patient, so a part meant for attaching never falls through.
