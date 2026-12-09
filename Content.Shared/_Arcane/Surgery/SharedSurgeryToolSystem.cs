@@ -23,9 +23,9 @@ using Content.Shared.Medical.Healing;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.Nutrition.Components;
 using Content.Shared.Popups;
-using Content.Shared.Prototypes;
 using Content.Shared.Radio.EntitySystems;
 using Content.Shared.Repairable;
+using Content.Shared.Tag;
 using Content.Shared.Tools.Systems;
 using Content.Shared.Wires;
 using Robust.Shared.Configuration;
@@ -53,8 +53,11 @@ public abstract partial class SharedSurgeryToolSystem : EntitySystem
     [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private RoboticSurgerySystem _roboticSurgery = default!;
     [Dependency] private SharedSurgerySystem _surgery = default!;
+    [Dependency] private TagSystem _tag = default!;
     [Dependency] private SurgeryToolExamineSystem _toolExamine = default!;
     [Dependency] private SharedToolSystem _tool = default!;
+
+    private static readonly ProtoId<TagPrototype> SurgeryToolTag = "SurgeryTool";
 
     private bool _canOperateOnSelf;
 
@@ -88,8 +91,8 @@ public abstract partial class SharedSurgeryToolSystem : EntitySystem
             return;
 
         var canButcher = IsButchering(ent, tool);
-        // Sharp items gain surgery components at runtime, so the prototype distinguishes dedicated tools.
-        var preferButchering = canButcher && Prototype(tool)?.HasComponent<SurgeryToolComponent>(Factory) != true;
+        // Improvised tools can have surgery components too; only tagged instruments default to surgery.
+        var preferButchering = canButcher && !_tag.HasTag(tool, SurgeryToolTag);
         args.Handled = (canButcher && !preferButchering)
             || (HasComp<EdibleComponent>(tool) && (HasComp<OrganComponent>(tool) || HasComp<BodyPartComponent>(tool)));
 
