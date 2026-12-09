@@ -2,3 +2,29 @@
   id: ServiceBoardsArcane
   recipes:
   - DocumentPrinterMachineCircuitboard
+  - MeatSynthesizerMachineCircuitboard
+
+- type: latheRecipePack
+  id: MeatSynthesizerStatic
+  recipes:
+  - MeatSynthesizerFoodMeat
+  - MeatSynthesizerFoodMeatChicken
+  - MeatSynthesizerFoodMeatDuck
+  - MeatSynthesizerFoodMeatBear
+  - MeatSynthesizerFoodMeatPenguin
+  - MeatSynthesizerFoodMeatLizard
+  - MeatSynthesizerFoodMeatSpider
+  - MeatSynthesizerFoodMeatSpiderLeg
+  - MeatSynthesizerFoodMeatRat
+  - MeatSynthesizerFoodMeatCrab
+  - MeatSynthesizerFoodMeatGoliath
+  - MeatSynthesizerFoodMeatSnake
+  - MeatSynthesizerFoodMeatSnail
+  - MeatSynthesizerFoodMeatBacon
+
+- type: latheRecipePack
+  id: MeatSynthesizerEmagStatic
+  recipes:
+  - MeatSynthesizerFoodMeatHuman
+  - MeatSynthesizerFoodMeatFish
+  - MeatSynthesizerFoodMeatDragon

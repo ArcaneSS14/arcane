@@ -1,0 +1,106 @@
+- type: latheRecipe
+  parent: [ BaseCircuitboardRecipe, BaseServiceMachineRecipeCategory ]
+  id: MeatSynthesizerMachineCircuitboard
+  icon: { sprite: _Arcane/Structures/Machines/meat_synthesizer.rsi, state: icon }
+  result: MeatSynthesizerMachineCircuitboard
+
+- type: latheRecipe
+  abstract: true
+  id: BaseMeatSynthesizerRecipe
+  categories:
+  - Food
+  completetime: 2
+  materials:
+    Biomass: 10
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeat
+  result: FoodMeat
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatChicken
+  result: FoodMeatChicken
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatDuck
+  result: FoodMeatDuck
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatBear
+  result: FoodMeatBear
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatPenguin
+  result: FoodMeatPenguin
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatLizard
+  result: FoodMeatLizard
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatSpider
+  result: FoodMeatSpider
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatSpiderLeg
+  result: FoodMeatSpiderLeg
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatRat
+  result: FoodMeatRat
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatCrab
+  result: FoodMeatCrab
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatGoliath
+  result: FoodMeatGoliath
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatSnake
+  result: FoodMeatSnake
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatSnail
+  result: FoodMeatSnail
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatBacon
+  result: FoodMeatBacon
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatHuman
+  result: FoodMeatHuman
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatFish
+  result: FoodMeatFish
+  completetime: 4
+  materials:
+    Biomass: 50
+
+- type: latheRecipe
+  parent: BaseMeatSynthesizerRecipe
+  id: MeatSynthesizerFoodMeatDragon
+  result: FoodMeatDragon
+  completetime: 8
+  materials:
+    Biomass: 150
+    Plasma: 100
