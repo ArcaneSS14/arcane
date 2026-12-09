@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+- type: entity
+  parent: MobCorgiBase
+  id: MobArcaneGuardShepherd
+  name: guard shepherd
+  description: A Security service dog wearing a ballistic vest.
+  components:
+  - type: Sprite
+    drawdepth: Mobs
+    sprite: _Arcane/Mobs/Animals/guard_shepherd.rsi
+    layers:
+    - state: stand
+      map: ["enum.DamageStateVisualLayers.Base"]
+  - type: GhostRole
+    makeSentient: false
+    name: ghost-role-information-arcane-guard-shepherd-name
+    description: ghost-role-information-arcane-guard-shepherd-description
+    rules: ghost-role-information-nonantagonist-rules
+    raffle:
+      settings: short
+  - type: GhostTakeoverAvailable
+  - type: Access
+    tags:
+    - Brig
+    - Security
+  - type: GuardShepherdSitting
+  - type: ActionGrant
+    actions:
+    - ActionGuardShepherdSit
+  - type: DamageStateVisuals
+    states:
+      Alive:
+        Base: stand
+      SoftCritical:
+        Base: dead
+      HardCritical:
+        Base: dead
+      Dead:
+        Base: dead
+  - type: InputMover
+  - type: MobMover
+  - type: MovementSpeedModifier
+    baseWalkSpeed: 2.5
+    baseSprintSpeed: 6.5
+  - type: Damageable
+    damageModifierSet: ArcaneGuardShepherdVest
+  - type: ExplosionResistance
+    damageCoefficient: 0.90
+  - type: StaminaResistance
+    damageCoefficient: 0.7
+  - type: ModifyDelayedKnockdown
+    delayDelta: 2
+    knockdownTimeDelta: -2
+  - type: FlashImmunity
+  - type: NpcFactionMember
+    factions:
+    - NanoTrasen
+  - type: HTN
+    rootTask:
+      task: SimpleHostileCompound
+  - type: MeleeWeapon
+    hidden: true
+    angle: 0
+    animation: WeaponArcBite
+    soundHit:
+      path: /Audio/Effects/bite.ogg
+    damage:
+      types:
+        Piercing: 7.5
+        Slash: 7.5
+  - type: Shoving
+    staminaDamage: 40
+    scaleStaminaDamageByMass: false
+  - type: ReplacementAccent
+    accent: ArcaneGuardShepherd
+  - type: LanguageKnowledge
+    speaks: []
+    understands:
+    - Dog
+    - TauCetiBasic
+  - type: Butcherable
+    spawned:
+    - id: FoodMeat
+      amount: 3
