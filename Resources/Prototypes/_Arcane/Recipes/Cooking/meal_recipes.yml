@@ -1,0 +1,9 @@
+- type: microwaveMealRecipe
+  id: RecipeShawarma
+  name: shawarma recipe
+  result: FoodShawarma
+  time: 10
+  group: Savory
+  solids:
+    FoodDoughTortillaFlat: 1
+    FoodMeatCutletCooked: 2
