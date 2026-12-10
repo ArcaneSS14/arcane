@@ -377,7 +377,7 @@ public sealed class PlayTimeTrackingSystem : EntitySystem
         var ignorePlaytimeRequirements = HasPlaytimeUnlock(player); // Arcane
         foreach (var job in _prototypes.EnumeratePrototypes<JobPrototype>())
         {
-            if (JobRequirements.TryRequirementsMet(
+            if (!JobRequirements.TryRequirementsMet(
                     job,
                     playTimes,
                     out _,
