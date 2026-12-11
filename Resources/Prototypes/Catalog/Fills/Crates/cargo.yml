@@ -154,7 +154,7 @@
     - id: BZCanister
       weight: 0.7
     - id: GasCanisterBrokenBase
-      weight: 10
+      weight: 2
     # Arcane-end
 
 - type: entityTable
