@@ -191,8 +191,6 @@
     - id: WeaponRifleFoam
       weight: 3
     # Arcane-start:
-    - id: WeaponSniperUncleStyopa
-      weight: 0.01
     - id: ScalpelShiv
       weight: 5
     - id: UraniumShiv
@@ -242,7 +240,6 @@
     - id: ThrowingKnife
       weight: 0.3
     - id: GrenadeToy
-    - id: RubberPig
     - id: ClothingHandsKnuckleDusters
       weight: 0.5
     - id: ClothingHandsKnuckleDustersBrass
@@ -295,8 +292,6 @@
     - id: ClothingUnderSocksCoder
     - id: ClothingUniformJumpskirtOfLife
     # Arcane-start:
-    - id: ClothingBackpackDuffelSalvageSCAF
-      weight: 0.3
     - id: ClothingOuterRobesJudge
     - id: ClothingHeadHatPwig
     - id: ClothingUniformJumpsuitResonant
@@ -359,8 +354,6 @@
     - id: ClothingNeckMantle
     - id: ClothingNeckMantleCMO
       weight: 0.3
-    - id: ClothingNeckMantleERTLeader
-      weight: 0.1
     - id: ClothingHeadHatHoodMoth
     - id: ClothingMaskMime
     - id: ClothingMaskMimeSecurity
@@ -402,8 +395,6 @@
     - id: DiamondOre
       weight: 0.1
     - id: GoldenPersonalAI
-    - id: ClothingHeadHelmetGoldenMusician
-      weight: 0.1
     - id: ClothingHandsGlovesHeavyGoldenTrim
     - id: GoldSlimeExtract
       weight: 0.5
@@ -499,7 +490,6 @@
     - id: SprayBottleStypticPowder
     - id: DrinkMilkBottleFull
     - id: CannonBallGlassshot
-    - id: FoodBakedVulpkaninPlate
     - id: FoodPumpkin
     - id: CarvedPumpkinLarge
       weight: 0.1
@@ -564,7 +554,6 @@
     - id: TechnologyDiskRare
       weight: 0.5
     - id: VinylSleeveNukeDisk
-    - id: MicroManipulatorStockPart
     # Arcane-end
 
 - type: entityTable
@@ -615,7 +604,6 @@
       weight: 0.1
     - id: FloorTileItemWhiteMarble
     - id: FloorTileItemBluespace
-    - id: FloorTileItemGCircuit4
     - id: FoodBungo
     - id: BoxPillCanister
     - id: GlowstickBlue
