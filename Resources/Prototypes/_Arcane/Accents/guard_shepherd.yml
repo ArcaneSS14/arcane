@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
-
-- type: accent
-  id: ArcaneGuardShepherd
-  fullReplacements:
-  - accent-words-arcane-guard-shepherd-growl
-  - accent-words-arcane-guard-shepherd-bark
-  - accent-words-arcane-guard-shepherd-yip

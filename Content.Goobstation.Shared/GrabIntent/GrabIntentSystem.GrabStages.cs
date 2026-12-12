@@ -230,6 +230,7 @@ public sealed partial class GrabIntentSystem
             || !TryComp<PullerComponent>(pullerUid, out var pullerComp)
             || !TryComp<GrabIntentComponent>(pullerUid, out var grabIntentComp)
             || !CanGrab(pullerUid, pullable.Owner)
+            || (grabIntentComp.RequiresGrabStageOverride && grabStageOverride == null) // Arcane
             || pullable.Comp1.Puller != pullerUid
             || pullerComp.Pulling != pullable.Owner
             || !TryComp<MeleeWeaponComponent>(pullerUid, out var meleeWeaponComponent))
@@ -345,6 +346,9 @@ public sealed partial class GrabIntentSystem
         Entity<PullerComponent, GrabIntentComponent> puller,
         Entity<PullableComponent, GrabbableComponent> pullable)
     {
+        if (!puller.Comp2.UseGrabVirtualItems) // Arcane
+            return true;
+
         var grabItemEv = new FindGrabbingItemEvent(pullable.Owner);
         RaiseLocalEvent(puller.Owner, ref grabItemEv);
         if (grabItemEv.GrabbingItem != null)
