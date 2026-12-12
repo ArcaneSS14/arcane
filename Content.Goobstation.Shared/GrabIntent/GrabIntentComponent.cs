@@ -23,6 +23,18 @@ public sealed partial class GrabIntentComponent : Component
     [DataField, AutoNetworkedField]
     public GrabStage GrabStage = GrabStage.No;
 
+    /// <summary>
+    /// Whether this entity reserves a hand with a virtual item while grabbing.
+    /// </summary>
+    [DataField]
+    public bool UseGrabVirtualItems = true; // Arcane-Edit
+
+    /// <summary>
+    /// Whether grabs require an ability to specify the grab stage explicitly.
+    /// </summary>
+    [DataField]
+    public bool RequiresGrabStageOverride; // Arcane-Edit
+
     [DataField, AutoNetworkedField]
     public GrabStageDirection GrabStageDirection = GrabStageDirection.Increase;
 
