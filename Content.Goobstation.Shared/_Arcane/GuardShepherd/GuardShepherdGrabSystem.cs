@@ -9,6 +9,7 @@ using Content.Shared.Mobs.Systems;
 using Content.Shared.Movement.Pulling.Components;
 using Content.Shared.Movement.Pulling.Systems;
 using Content.Shared.Popups;
+using Content.Shared.Weapons.Melee;
 using Robust.Shared.Player;
 
 namespace Content.Goobstation.Shared._Arcane.GuardShepherd;
@@ -46,25 +47,32 @@ public sealed partial class GuardShepherdGrabSystem : EntitySystem
         if (args.Cancel || ent.Comp.ArmedAction == null || args.User != ent.Owner || args.Target is not { } target)
             return;
 
-        if (TryComp<PullerComponent>(ent, out var puller)
-            && puller.Pulling is { } heldTarget
-            && heldTarget != target)
+        ClearArmedGrab(ent);
+
+        if (!TryComp<MeleeWeaponComponent>(ent, out var melee))
+            return;
+
+        var nextAttack = melee.NextAttack;
+        if (TryHardGrab(ent, target, args.Range))
         {
-            ClearArmedGrab(ent);
+            args.Cancel = true;
             return;
         }
 
-        if (!TryHardGrab(ent, target, args.Range))
-            return;
-
-        ClearArmedGrab(ent);
-        args.Cancel = true;
+        // Grab can advance the attack timer before it is rejected. Let this click bite instead.
+        if (melee.NextAttack != nextAttack)
+        {
+            melee.NextAttack = nextAttack;
+            DirtyField(ent, melee, nameof(MeleeWeaponComponent.NextAttack));
+        }
     }
 
     private bool TryHardGrab(EntityUid shepherd, EntityUid target, float range)
     {
         if (!TryComp<PullerComponent>(shepherd, out var puller)
+            || (puller.Pulling is { } heldTarget && heldTarget != target)
             || !TryComp<PullableComponent>(target, out var pullable)
+            || (pullable.Puller is { } currentPuller && currentPuller != shepherd)
             || !TryComp<GrabbableComponent>(target, out var grabbable)
             || (pullable.Puller == shepherd && grabbable.GrabStage >= GrabStage.Hard)
             || _pulling.IsPulled(shepherd)
