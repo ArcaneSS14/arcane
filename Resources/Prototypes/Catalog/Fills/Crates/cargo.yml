@@ -585,7 +585,7 @@
     - id: MobCheremsha
     - id: MobHellspawn
       weight: 0.1
-    - id: BeeChloralHydrate
+    - id: MobSyndieAngryBee
       weight: 0.1
     - id: DrinkFourteenLokoCan
     - id: DrinkMilkCartonMini
