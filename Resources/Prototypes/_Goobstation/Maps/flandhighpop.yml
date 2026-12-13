@@ -40,25 +40,25 @@
             ChiefEngineer: [ 1, 1 ]
             AtmosphericTechnician: [ 5, 5 ]
             StationEngineer: [ 8, 8 ]
-            TechnicalAssistant: [ -1, -1 ]
+            TechnicalAssistant: [ 4, 4 ]
             #medical
             ChiefMedicalOfficer: [ 1, 1 ]
             Chemist: [ 3, 3 ]
             MedicalDoctor: [ 10, 10 ]
             Paramedic: [ 3, 3 ]
-            MedicalIntern: [ -1, -1 ]
+            MedicalIntern: [ 4, 4 ]
             Virologist: [ 1, 1 ]
             #science
             ResearchDirector: [ 1, 1 ]
             Scientist: [ 10, 10 ]
-            ResearchAssistant: [ -1, -1 ]
+            ResearchAssistant: [ 4, 4 ]
             Roboticist: [ 4, 4 ]
             #security
             HeadOfSecurity: [ 1, 1 ]
             Warden: [ 1, 1 ]
             SecurityOfficer: [ 8, 8 ]
             Detective: [ 1, 1 ]
-            SecurityCadet: [ -1, -1 ]
+            SecurityCadet: [ 4, 4 ]
             IAA: [ 1, 1 ] # Arcane
             Lawyer: [ 3, 3 ]
             Brigmedic: [ 1, 1 ]
@@ -66,7 +66,7 @@
             Quartermaster: [ 1, 1 ]
             SalvageSpecialist: [ 4, 4 ]
             ShaftMiner: [ 4, 4 ]
-            CargoTechnician: [ -1, -1 ]
+            CargoTechnician: [ 4, 4 ]
             #civilian
             Passenger: [ -1, -1 ]
             Clown: [ 2, 2 ]
