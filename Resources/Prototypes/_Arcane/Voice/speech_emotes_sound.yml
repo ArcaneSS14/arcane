@@ -226,3 +226,19 @@
       path: /Audio/_Goobstation/Voice/surprised.ogg
     Moan:
       collection: MoansMale
+
+- type: emoteSounds
+  id: ArcaneGuardShepherdEmotes
+  params:
+    variation: 0.125
+  sounds:
+    Bark:
+      collection: VulpkaninBarks
+    Snarl:
+      collection: VulpkaninSnarls
+    Whine:
+      collection: VulpkaninWhines
+    Howl:
+      collection: MaleVulpkaninHowls
+    Awoo:
+      collection: MaleVulpkaninHowls

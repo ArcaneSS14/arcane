@@ -24,10 +24,18 @@
     tags:
     - Brig
     - Security
+    - Maintenance
   - type: GuardShepherdSitting
   - type: ActionGrant
     actions:
     - ActionGuardShepherdSit
+    - ActionGuardShepherdGrab
+  - type: GuardShepherdGrab
+  - type: Puller
+    needsHands: false
+  - type: GrabIntent
+    useGrabVirtualItems: false
+    requiresGrabStageOverride: true
   - type: DamageStateVisuals
     states:
       Alive:
@@ -61,6 +69,7 @@
       task: SimpleHostileCompound
   - type: MeleeWeapon
     hidden: true
+    altDisarm: false
     angle: 0
     animation: WeaponArcBite
     soundHit:
@@ -69,14 +78,32 @@
       types:
         Piercing: 7.5
         Slash: 7.5
-  - type: Shoving
-    staminaDamage: 40
-    scaleStaminaDamageByMass: false
-  - type: ReplacementAccent
-    accent: ArcaneGuardShepherd
+  - type: GuardShepherdHeavyStrike
+  - type: StaminaDamageOnHit
+    damage: 40
+    lightAttackDamageMultiplier: 0
+  - type: Tag
+    tags:
+    - DoorBumpOpener
+    - StunImmune
+    - VulpEmotes
+  - type: NightVision
+    color: Gray
+    activateSound: null
+    deactivateSound: null
+  - type: ScentTracker
+  - type: Vocal
+    screamAction: null
+    sounds:
+      Unsexed: ArcaneGuardShepherdEmotes
+  - type: LanguageSpeaker
+    currentLanguage: Canilunzt
   - type: LanguageKnowledge
-    speaks: []
+    speaks:
+    - Canilunzt
+    - Dog
     understands:
+    - Canilunzt
     - Dog
     - TauCetiBasic
   - type: Butcherable

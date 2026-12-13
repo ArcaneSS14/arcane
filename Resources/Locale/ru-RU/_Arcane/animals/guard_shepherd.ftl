@@ -6,9 +6,9 @@ ent-ActionGuardShepherdSit = Сесть / Встать
 
 ent-SpawnMobArcaneGuardShepherd = спавнер охранной овчарки
 
-accent-words-arcane-guard-shepherd-growl = Ррр!
-accent-words-arcane-guard-shepherd-bark = Гав-гав!
-accent-words-arcane-guard-shepherd-yip = Гаф
-
 ghost-role-information-arcane-guard-shepherd-name = { ent-MobArcaneGuardShepherd }
 ghost-role-information-arcane-guard-shepherd-description = Охранная овчарка. Выполняйте указы службы безопасности и кусайте нарушителей!
+
+ent-ActionGuardShepherdGrab = Крепкий захват
+    .desc = Подготовьтесь схватить цель вблизи следующим нажатием ЛКМ в боевом режиме.
+guard-shepherd-grab-ready = Следующей атакой вы можете схватить цель.
