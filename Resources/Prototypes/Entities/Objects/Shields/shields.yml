@@ -118,6 +118,15 @@
         flatReductions:
           Blunt: 1
           Slash: 1
+    # Arcane-Start
+    - type: Clothing
+      sprite: _Arcane/Objects/Shields/security_back.rsi
+      equippedState: riot-equipped-SUITSTORAGE
+      quickEquip: false
+      slots:
+      - back
+      - suitstorage
+    # Arcane-End
 
 - type: entity
   name: laser shield
@@ -138,6 +147,15 @@
           Heat: 0.5
         flatReductions:
           Heat: 1
+    # Arcane-Start
+    - type: Clothing
+      sprite: _Arcane/Objects/Shields/security_back.rsi
+      equippedState: laser-equipped-SUITSTORAGE
+      quickEquip: false
+      slots:
+      - back
+      - suitstorage
+    # Arcane-End
 
 - type: entity
   name: ballistic shield
@@ -160,6 +178,15 @@
           Piercing: 0.5
         flatReductions:
           Piercing: 1
+    # Arcane-Start
+    - type: Clothing
+      sprite: _Arcane/Objects/Shields/security_back.rsi
+      equippedState: ballistic-equipped-SUITSTORAGE
+      quickEquip: false
+      slots:
+      - back
+      - suitstorage
+    # Arcane-End
 
 #Craftable shields
 

@@ -1,0 +1,23 @@
+{
+    "version": 1,
+    "license": "CC-BY-SA-3.0",
+    "copyright": "Taken from https://github.com/Citadel-Station-13/Citadel-Station-13/commit/84223c65f5caf667a84f3c0f49bc2a41cdc6c4e3, ballistic updated by JoeHammad1844 (Github), worn on back sprites edited by Kinar7 (Github)",
+    "size": {
+        "x": 32,
+        "y": 32
+    },
+    "states": [
+        {
+            "name": "riot-equipped-SUITSTORAGE",
+            "directions": 4
+        },
+        {
+            "name": "laser-equipped-SUITSTORAGE",
+            "directions": 4
+        },
+        {
+            "name": "ballistic-equipped-SUITSTORAGE",
+            "directions": 4
+        }
+    ]
+}
