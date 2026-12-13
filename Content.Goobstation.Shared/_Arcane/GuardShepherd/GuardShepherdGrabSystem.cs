@@ -46,6 +46,14 @@ public sealed partial class GuardShepherdGrabSystem : EntitySystem
         if (args.Cancel || ent.Comp.ArmedAction == null || args.User != ent.Owner || args.Target is not { } target)
             return;
 
+        if (TryComp<PullerComponent>(ent, out var puller)
+            && puller.Pulling is { } heldTarget
+            && heldTarget != target)
+        {
+            ClearArmedGrab(ent);
+            return;
+        }
+
         if (!TryHardGrab(ent, target, args.Range))
             return;
 
