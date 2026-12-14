@@ -62,7 +62,7 @@ def main():
         )
         return
 
-    files = list(get_files_to_publish())
+    files = [os.path.join(RELEASE_DIR, name) for name in os.listdir(RELEASE_DIR)]
     server_platforms = {
         match.group(1) for file in files
         if (match := re.fullmatch(r"SS14\.Server_(.+)\.zip", os.path.basename(file)))
@@ -253,11 +253,6 @@ def verify_download(session: requests.Session, artifact: dict, label: str) -> No
             raise ValueError(f"The {label} download size does not match the public manifest")
         if digest.hexdigest().upper() != expected_hash:
             raise ValueError(f"The {label} download SHA256 does not match the public manifest")
-
-
-def get_files_to_publish() -> Iterable[str]:
-    for file in os.listdir(RELEASE_DIR):
-        yield os.path.join(RELEASE_DIR, file)
 
 
 def get_engine_version() -> str:

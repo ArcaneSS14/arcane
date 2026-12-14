@@ -29,7 +29,7 @@ from pathlib import Path
 import re
 import sys
 import time
-from typing import Any, Iterable, Mapping
+from typing import Any, Mapping
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 import requests
@@ -93,7 +93,7 @@ def main(argv=None) -> None:
     current_stream = Path(CHANGELOG_FILE).read_text(encoding="utf-8")
     previous = load_changelog(previous_stream, "previous published changelog")
     current = load_changelog(current_stream, CHANGELOG_FILE)
-    entries = list(diff_changelog(previous, current))
+    entries = diff_changelog(previous, current)
     state.recover(
         os.environ.get("CHANGELOG_CONFIRMED_MESSAGES", "").split(),
         os.environ.get("CHANGELOG_RETRY_MESSAGES", "").split(),
@@ -145,21 +145,19 @@ def entry_key(entry):
     return entry.get("url") or "id:" + str(entry["id"])
 
 
-def diff_changelog(old: Mapping[str, Any], current: Mapping[str, Any]) -> Iterable[dict[str, Any]]:
+def diff_changelog(old: Mapping[str, Any], current: Mapping[str, Any]) -> list[dict[str, Any]]:
     current_by_id = {entry["id"]: entry for entry in current["Entries"]}
     old_keys = set()
     for previous in old["Entries"]:
         candidate = current_by_id.get(previous["id"])
-        if (not previous.get("url") and candidate
-                and any(previous.get(field) != candidate.get(field) for field in ("author", "time", "changes"))):
-            raise RuntimeError("The journal replaced a legacy entry under a previously published PR's numeric ID; refusing an ambiguous baseline")
         # Enriching an unchanged legacy entry with its PR URL is attribution, not
         # a new change. The content check prevents accepting a reused numeric ID.
-        if (not previous.get("url") and candidate and candidate.get("url")
-                and all(previous.get(field) == candidate.get(field) for field in ("author", "time", "changes"))):
-            old_keys.add(entry_key(candidate))
-        else:
-            old_keys.add(entry_key(previous))
+        if not previous.get("url") and candidate:
+            if any(previous.get(field) != candidate.get(field) for field in ("author", "time", "changes")):
+                raise RuntimeError("The journal replaced a legacy entry under a previously published PR's numeric ID; refusing an ambiguous baseline")
+            if candidate.get("url"):
+                previous = candidate
+        old_keys.add(entry_key(previous))
     current_keys = {entry_key(entry) for entry in current["Entries"]}
     if not old_keys <= current_keys:
         raise RuntimeError("The journal omits previously published PRs; refusing to reset the Discord baseline to an older or incomplete history")
@@ -171,7 +169,7 @@ def diff_changelog(old: Mapping[str, Any], current: Mapping[str, Any]) -> Iterab
         return merged, str(entry_key(entry))
     # Keep stored IDs and journal order intact; backfills belong at their merge
     # time within this delivery batch, rather than after more recent changes.
-    return iter(sorted((entry for entry in current["Entries"] if entry_key(entry) not in old_keys), key=order))
+    return sorted((entry for entry in current["Entries"] if entry_key(entry) not in old_keys), key=order)
 
 
 def github_session():
@@ -245,7 +243,7 @@ def producer_protocol(session, repository, run):
     # that journal must retain its snapshot, even if its artifact upload failed.
     generated = bool(re.search(r"(?:reconcile|batch_changelog|changelog)\.(?:js|py)\b", commands))
     receipts = receipt_env
-    if "actions_changelogs_since_last_run.py" in commands:
+    if not receipts and "actions_changelogs_since_last_run.py" in commands:
         source = file_at_revision(session, repository, "Tools/actions_changelogs_since_last_run.py", run["head_sha"])
         tree = ast.parse(source)
         receipts |= any(
@@ -356,25 +354,20 @@ def apply_recovery_checkpoints(session, repository, current, runs, state):
         stream = matching_published_snapshot(session, [artifact], client_hash)
         restored = load_changelog(stream, "operator-verified packaged snapshot")
         baseline = load_changelog(state.snapshot["changelog"], "confirmed snapshot")
+        try:
+            delta = diff_changelog(baseline, restored)
+        except RuntimeError:
+            # A late rerun can cover an older journal, but cannot roll back a
+            # newer snapshot or replace it with an incompatible history.
+            diff_changelog(restored, baseline)
+            delta = None
         if checkpoint["outcome"] == "none":
-            try:
-                delta = list(diff_changelog(baseline, restored))
-            except RuntimeError:
-                # A late rerun can attempt an already covered, older journal.
-                list(diff_changelog(restored, baseline))
-                delta = []
-            keys = state.payload_keys(entry_key(entry) for entry in delta)
+            keys = state.payload_keys(entry_key(entry) for entry in delta or ())
             if keys & state.confirmed:
                 raise ValueError("A none checkpoint contradicts known confirmed parts of this changelog")
-        else:
-            try:
-                list(diff_changelog(baseline, restored))
-            except RuntimeError:
-                # An older attestation cannot roll back a later completed snapshot.
-                list(diff_changelog(restored, baseline))
-            else:
-                state.snapshot = {"changelog": stream, "version": run["head_sha"], "run_id": str(run["id"]),
-                                  "attempt": checkpoint["attempt"], "completed_at": datetime.now(timezone.utc).isoformat()}
+        elif delta is not None:
+            state.snapshot = {"changelog": stream, "version": run["head_sha"], "run_id": str(run["id"]),
+                              "attempt": checkpoint["attempt"], "completed_at": datetime.now(timezone.utc).isoformat()}
         state.covered_attempts[key] = {**checkpoint, "client_sha256": client_hash,
                                       "changelog_sha256": hashlib.sha256(stream.encode("utf-8")).hexdigest()}
 
@@ -460,7 +453,7 @@ def get_last_changelog(state) -> str:
                 raise RuntimeError("The selected run has no confirmed completed changelog snapshot")
             require_ancestor(session, repository, baseline["version"], current["head_sha"])
             if state.snapshot is not None:
-                list(diff_changelog(load_changelog(state.snapshot["changelog"], "confirmed snapshot"), load_changelog(baseline["changelog"], "recovery snapshot")))
+                diff_changelog(load_changelog(state.snapshot["changelog"], "confirmed snapshot"), load_changelog(baseline["changelog"], "recovery snapshot"))
             state.snapshot = baseline
             state.accepted_base = {"run_id": str(selected["id"]), "attempt": baseline["attempt"],
                                    "version": baseline["version"],
@@ -505,7 +498,7 @@ def get_last_changelog(state) -> str:
                     try:
                         # A late rerun of an old producer cannot erase a newer
                         # baseline; its already-covered history needs no replay.
-                        list(diff_changelog(historical, baseline))
+                        diff_changelog(historical, baseline)
                         continue
                     except RuntimeError:
                         pass
@@ -527,23 +520,19 @@ def restore_published_snapshot():
                 or selected.get("head_branch") != current.get("head_branch")
                 or selected.get("status") != "completed"):
             raise ValueError("The published snapshot must come from a completed producer in this repository at the same SHA and branch")
-        saved = [a for a in artifacts(session, GITHUB_API_URL, repository, selected_id) if a["name"] == SNAPSHOT_ARTIFACT]
+        saved = [a for a in artifacts(session, GITHUB_API_URL, repository, selected_id, name=SNAPSHOT_ARTIFACT)
+                 if a["name"] == SNAPSHOT_ARTIFACT]
         if not saved:
             raise RuntimeError("An exact published-changelog artifact with its client hash is required; the packaged journal cannot be reconstructed from Git")
         from publish_multi_request import get_public_client_hash
         client_hash = get_public_client_hash(current["head_sha"]).lower()
         stream = matching_published_snapshot(session, saved, client_hash)
-        hash_destination = Path(os.environ["CHANGELOG_CLIENT_HASH_FILE"])
-        load_changelog(stream, "packaged changelog snapshot")
-        destination = Path(CHANGELOG_FILE)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        temporary = destination.with_suffix(".tmp")
-        temporary.write_text(stream, encoding="utf-8")
-        temporary.replace(destination)
-        hash_destination.parent.mkdir(parents=True, exist_ok=True)
-        temporary = hash_destination.with_suffix(".tmp")
-        temporary.write_text(client_hash.lower() + "\n", encoding="utf-8")
-        temporary.replace(hash_destination)
+        for destination, content in ((Path(CHANGELOG_FILE), stream),
+                                     (Path(os.environ["CHANGELOG_CLIENT_HASH_FILE"]), client_hash + "\n")):
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            temporary = destination.with_suffix(".tmp")
+            temporary.write_text(content, encoding="utf-8")
+            temporary.replace(destination)
         print(f"Restored the exact packaged changelog from run {selected_id}")
 
 

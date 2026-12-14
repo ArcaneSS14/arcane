@@ -175,18 +175,13 @@ async function github(route, { request = fetch, sleep = delay } = {}) {
         let response;
         try {
             response = await request(origin + route, { headers, signal: AbortSignal.timeout(30000) });
+            if (response.ok) return await response.json();
         } catch {
-            if (attempt === 3) throw new Error("GitHub request failed after four attempts");
+            if (attempt === 3) throw new Error(response?.ok
+                ? "GitHub returned an incomplete JSON response after four attempts"
+                : "GitHub request failed after four attempts");
             await sleep(500 * 2 ** attempt);
             continue;
-        }
-        if (response.ok) {
-            try { return await response.json(); }
-            catch {
-                if (attempt === 3) throw new Error("GitHub returned an incomplete JSON response after four attempts");
-                await sleep(500 * 2 ** attempt);
-                continue;
-            }
         }
         const limited = response.status === 429 || (response.status === 403 && response.headers?.get("retry-after"));
         if ((limited || response.status >= 500) && attempt < 3) {
@@ -287,8 +282,6 @@ async function reconcileChangelog(original, prs, repository, branch, options = {
         if (!Number.isSafeInteger(maxId + 1)) throw new Error("Changelog entry IDs exceed the safe integer range");
         entry.id = ++maxId;
         added.push(entry);
-        numbers.add(pr.number);
-        urls.add(normalizeUrl(entry.url));
     }
     // Do not reorder or rewrite historical values, even when recovering a much older merge.
     data.Entries.push(...added);

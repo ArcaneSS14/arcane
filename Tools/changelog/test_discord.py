@@ -12,6 +12,7 @@ import os
 import zipfile
 from unittest.mock import Mock, MagicMock, patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 with patch.dict(os.environ, {}, clear=True):
     publisher = importlib.import_module("actions_changelogs_since_last_run")
@@ -216,13 +217,16 @@ class DiscordChangelogTest(unittest.TestCase):
     def test_preflight_failure_preserves_the_previous_attempts_confirmations(self):
         run = {"id": 5, "run_attempt": 2, "status": "completed"}
         saved = [{"name": f"changelog-delivery-{i}", "created_at": f"2026-11-0{i}", "workflow_run": {"id": 5}} for i in (1, 2)]
+        receipts = {"changelog-delivery-1": {"prepared": True, "confirmed": ["old"]},
+                    "changelog-delivery-2": {"prepared": False}}
         with tempfile.TemporaryDirectory() as directory, \
              patch.object(delivery, "artifacts", return_value=saved), \
-             patch.object(delivery, "read_artifact", side_effect=['{"prepared": false}', '{"prepared": true, "confirmed": ["old"]}']):
+             patch.object(delivery, "read_artifact", side_effect=lambda s, a, f: json.dumps(receipts[a["name"]])) as read:
             state = DeliveryState(Path(directory) / "delivery.json")
             session = Mock()
             delivery.restore_receipts(session, "https://api.github.com", "ArcaneSS14/arcane", [run], state)
             self.assertIn("old", state.confirmed)
+            self.assertEqual([call.args[1]["name"] for call in read.call_args_list], ["changelog-delivery-2", "changelog-delivery-1"])
             session.get.assert_not_called()
 
 
@@ -299,20 +303,25 @@ class ArtifactCatalogTest(unittest.TestCase):
                   "workflow_run": {field: run[field] for field in ("id", "head_branch", "head_sha")},
                   "archive_download_url": f"https://api.github.com/artifacts/{run['id']}/zip"} for run in runs]
         url = "https://api.github.com/repos/ArcaneSS14/arcane/actions/artifacts"
-        pages = [response(data={"artifacts": saved[offset:offset + 100]}, links=(
-            {"next": {"url": f"{url}?name=changelog-delivery-1&page={offset // 100 + 2}"}} if offset < 400 else {}))
-            for offset in range(0, 500, 100)]
+        page_urls = [url] + [f"{url}?name=changelog-delivery-1&page={page}" for page in range(2, 6)]
+        replies = {address: response(data={"artifacts": saved[index * 100:(index + 1) * 100]}, links=(
+            {"next": {"url": page_urls[index + 1]}} if index + 1 < len(page_urls) else {}))
+            for index, address in enumerate(page_urls)}
+        receipt_url = saved[-1]["archive_download_url"]
+        replies[receipt_url] = archive_response({"delivery.json": json.dumps({
+            "prepared": True, "snapshot": snapshot(runs[-1], journal(entry()))})})
+
+        def get(address, *, params=None, **kwargs):
+            self.assertEqual(params, {"per_page": 100, "name": "changelog-delivery-1"} if address == url else None)
+            return replies.pop(address)
+
         session = Mock()
-        session.get.side_effect = [*pages, archive_response({"delivery.json": json.dumps({
-            "prepared": True, "snapshot": snapshot(runs[-1], journal(entry()))})})]
+        session.get.side_effect = get
         with tempfile.TemporaryDirectory() as directory:
             state = DeliveryState(Path(directory) / "state.json")
             delivery.restore_receipts(session, "https://api.github.com", "ArcaneSS14/arcane", runs, state)
         self.assertEqual(state.snapshot["run_id"], "500")
-        self.assertEqual(session.get.call_count, 6)  # Five catalog pages and one receipt ZIP.
-        self.assertEqual(session.get.call_args_list[0].kwargs["params"], {"per_page": 100, "name": "changelog-delivery-1"})
-        self.assertTrue(all("/actions/artifacts" in call.args[0] for call in session.get.call_args_list[:5]))
-        self.assertEqual(session.get.call_args_list[-1].args[0], saved[-1]["archive_download_url"])
+        self.assertEqual([call.args[0] for call in session.get.call_args_list], [*page_urls, receipt_url])
 
     def test_catalog_reuses_exact_names_and_keeps_late_reruns_on_their_own_branch(self):
         old = history_run(1, 1, run_attempt=2, head_branch="release", updated_at="2026-11-04T10:10:00Z")
@@ -343,13 +352,30 @@ class ArtifactCatalogTest(unittest.TestCase):
                     delivery.receipt_inventory(session, "https://api.github.com", "ArcaneSS14/arcane", [run], {})
 
     def test_failed_catalog_page_does_not_restore_partial_history(self):
+        run = history_run(1, 1)
+        url = "https://api.github.com/repos/ArcaneSS14/arcane/actions/artifacts"
+        next_url = f"{url}?name=changelog-delivery-1&page=2"
+        artifact = {"id": 11, "name": "changelog-delivery-1", "created_at": run["updated_at"],
+                    "workflow_run": {field: run[field] for field in ("id", "head_branch", "head_sha")},
+                    "archive_download_url": "https://api.github.com/artifacts/11/zip"}
+        replies = {
+            url: response(data={"artifacts": [artifact]}, links={"next": {"url": next_url}}),
+            next_url: response(503),
+            artifact["archive_download_url"]: archive_response({"delivery.json": json.dumps({
+                "prepared": True, "snapshot": snapshot(run, journal(entry()))})}),
+        }
+        replies[next_url].raise_for_status.side_effect = RuntimeError("catalog page unavailable")
+
+        def get(address, *, params=None, **kwargs):
+            self.assertEqual(params, {"per_page": 100, "name": "changelog-delivery-1"} if address == url else None)
+            return replies.pop(address)
+
         session = Mock()
-        session.get.side_effect = [response(data={"artifacts": []}, links={"next": {"url": "https://api.github.com/page2"}}),
-                                   RuntimeError("catalog page unavailable")]
+        session.get.side_effect = get
         with tempfile.TemporaryDirectory() as directory:
             state = DeliveryState(Path(directory) / "state.json")
             with self.assertRaisesRegex(RuntimeError, "catalog page unavailable"):
-                delivery.restore_receipts(session, "https://api.github.com", "ArcaneSS14/arcane", [history_run(1, 1)], state)
+                delivery.restore_receipts(session, "https://api.github.com", "ArcaneSS14/arcane", [run], state)
             self.assertIsNone(state.snapshot)
             self.assertFalse(state.prepared)
 
@@ -390,7 +416,7 @@ class DeliveryHistoryTest(unittest.TestCase):
                 "GITHUB_SHA": self.current["head_sha"], "GITHUB_TOKEN": "mock", "CHANGELOG_DELIVERY_STATE": str(self.filename)}, clear=True),
             patch.object(publisher, "github_session", return_value=self.api),
             patch.object(publisher, "get_current_run", side_effect=lambda s, r, i: self.known_runs[int(i)]),
-            patch.object(publisher, "get_past_runs", side_effect=lambda s, r: iter(self.runs)),
+            patch.object(publisher, "get_past_runs", side_effect=lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])),
             patch.object(delivery, "artifacts", side_effect=saved_artifacts),
             patch.object(delivery, "read_artifact", side_effect=lambda s, a, f: json.dumps(self.receipts[a["id"]])),
             patch.object(publisher, "producer_protocol", side_effect=lambda s, r, run: self.protocols.get(run["id"], {"receipts": False, "snapshot": False, "generated": False})),
@@ -555,14 +581,15 @@ class PublicationProtocolTest(unittest.TestCase):
     def test_protocol_is_read_from_actual_workflow_and_python_source(self):
         run = history_run(1, 1)
         old_workflow = "jobs:\n  build:\n    steps:\n    - run: Tools/actions_changelogs_since_last_run.py\n"
-        for workflow, source, expected in (
-            (old_workflow, "import requests\n", False),
-            (old_workflow, "from changelog.delivery import DeliveryState\n", True),
-            (old_workflow + "      env:\n        CHANGELOG_DELIVERY_STATE: /tmp/delivery.json\n", "import requests\n", True),
+        for workflow, source, expected, reads in (
+            (old_workflow, "import requests\n", False, 2),
+            (old_workflow, "from changelog.delivery import DeliveryState\n", True, 2),
+            (old_workflow + "      env:\n        CHANGELOG_DELIVERY_STATE: /tmp/delivery.json\n", "import requests\n", True, 1),
         ):
             with self.subTest(expected=expected), patch.object(publisher, "file_at_revision", side_effect=[workflow, source]) as read:
                 mode = publisher.producer_protocol(Mock(), "ArcaneSS14/arcane", run)
                 self.assertEqual(mode["receipts"], expected)
+                self.assertEqual(read.call_count, reads)
                 self.assertTrue(all(call.args[-1] == run["head_sha"] for call in read.call_args_list))
 
     def test_a_producer_that_reconciles_the_journal_is_not_a_legacy_snapshot(self):
@@ -1004,7 +1031,6 @@ class ExpiredRecoveryTest(unittest.TestCase):
         old = self.add_run(history_run(1, 1, head_branch="release", conclusion="failure"))
         self.inventory[old["id"]] = [{"id": 11, "name": "changelog-delivery-1", "created_at": old["updated_at"], "expired": True}]
         self.current["head_branch"] = "release"
-        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
         new = history_run(2, 2, head_branch="release")
         self.known_runs[2] = new
         exact = journal(entry())
@@ -1081,7 +1107,6 @@ class CrossBranchRecoveryTest(unittest.TestCase):
 
     def test_foreign_receipt_cannot_hide_a_lost_attempt_of_the_bootstrapped_branch(self):
         self.current["head_branch"] = "release"
-        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
         base = self.add_run(history_run(1, 1))
         lost = self.add_run(history_run(2, 2, head_branch="release", conclusion="failure"))
         later = self.add_run(history_run(3, 3))
@@ -1117,7 +1142,6 @@ class CrossBranchRecoveryTest(unittest.TestCase):
 
     def assert_repeated_base_ancestry(self, branch):
         self.current["head_branch"] = branch
-        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
         base = self.add_run(history_run(1, 1))
         exact = journal(entry())
         self.add_receipt(base, {"prepared": True, "snapshot": snapshot(base, exact)})
@@ -1145,7 +1169,6 @@ class CrossBranchRecoveryTest(unittest.TestCase):
 
     def assert_repeated_base_input(self, branch):
         self.current["head_branch"] = branch
-        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
         base = self.add_run(history_run(1, 1), journal(entry()))
         changed = entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43", changes=[{"type": "Add", "message": "A" * 5000}])
         exact = journal(entry(), changed)
@@ -1190,7 +1213,6 @@ class CrossBranchRecoveryTest(unittest.TestCase):
 
     def test_imported_foreign_base_marker_cannot_bypass_first_bootstrap_ancestry(self):
         self.current["head_branch"] = "release"
-        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
         base = self.add_run(history_run(1, 1))
         later = self.add_run(history_run(2, 2))
         exact = journal(entry())
@@ -1205,7 +1227,6 @@ class CrossBranchRecoveryTest(unittest.TestCase):
 
     def test_bootstrap_retains_later_partial_sends_from_the_selected_branch(self):
         self.current["head_branch"] = "release"
-        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
         base = self.add_run(history_run(1, 1))
         partial = self.add_run(history_run(2, 2, conclusion="failure"))
         exact = journal(entry())
@@ -1221,7 +1242,6 @@ class CrossBranchRecoveryTest(unittest.TestCase):
 
     def test_cross_branch_override_cannot_discard_its_own_prepared_receipt(self):
         self.current["head_branch"] = "release"
-        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
         base = self.add_run(history_run(1, 1))
         own_partial = self.add_run(history_run(2, 2, head_branch="release", conclusion="failure"))
         other_partial = self.add_run(history_run(3, 3, conclusion="failure"))
@@ -1236,7 +1256,6 @@ class CrossBranchRecoveryTest(unittest.TestCase):
 
     def test_unprepared_attempt_does_not_prevent_branch_bootstrap(self):
         self.current["head_branch"] = "release"
-        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
         base = self.add_run(history_run(1, 1))
         unprepared = self.add_run(history_run(2, 2, head_branch="release", conclusion="failure"))
         exact = journal(entry())
