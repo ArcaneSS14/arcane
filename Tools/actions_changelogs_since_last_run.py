@@ -8,1017 +8,635 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""
-Sends new changelog entries or a successful publish notification to a Discord webhook.
 
-Automatically figures out the last run and changelog contents with the GitHub API.
+"""Send the packaged changelog using confirmed, resumable Discord deliveries.
+
+Renderer and receipt handling are adapted from ArcaneSS14/arcane-new PR #100,
+revision 84d8d88e07bafba5f03a78ea95d71ad09bb0c6ed. Legacy Arcane publications
+are migrated from their verified producer rather than replaying their history.
 """
 
 from __future__ import annotations
 
+import argparse
+import ast
+from datetime import datetime, timezone
+import hashlib
 import json
+import math
 import os
+from pathlib import Path
+import re
 import sys
 import time
-from collections import defaultdict
-from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
-from urllib.parse import parse_qsl, quote, urlencode, urlparse
+from typing import Any, Mapping
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 import requests
 import yaml
 
-DEBUG = False
-DEBUG_CHANGELOG_FILE_OLD = Path("Resources/Changelog/Old.yml")
+from changelog.delivery import (
+    RECEIPT_PREFIX, SNAPSHOT_ARTIFACT, SNAPSHOT_FILENAME,
+    DeliveryState, RejectedDelivery, artifacts, delivery_attempt, open_artifact, read_artifact, restore_receipts,
+)
+from changelog.discord import link_fallback, render_entry
+
 
 GITHUB_API_URL = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL")
-DISCORD_MAX_RETRIES = 10
-
-CHANGELOG_FILE = (
-    os.environ.get("CHANGELOG_FILE")
-    or "Resources/Changelog/ArcaneChangelog.yml"
-)
-
-PUBLISH_WORKFLOWS = tuple(
-    workflow.strip()
-    for workflow in os.environ.get("CHANGELOG_PUBLISH_WORKFLOWS", "").split(",")
-    if workflow.strip()
-)
-
-IGNORED_PUBLISH_RUNS = frozenset(
-    run.strip()
-    for run in os.environ.get("CHANGELOG_IGNORED_RUNS", "").split(",")
-    if run.strip()
-)
-
-DISCORD_EMBED_DESCRIPTION_LIMIT = 4096
-DISCORD_CONTENT_LIMIT = 2000
-DISCORD_MEDIA_URL_LIMIT = 2000
-
-DISCORD_COMPONENTS_V2_FLAG = 1 << 15
-DISCORD_CV2_TEXT_LIMIT = 3500
-DISCORD_MEDIA_GALLERY_MAX_ITEMS = 10
-DISCORD_ATTACHMENT_SIZE_LIMIT = 25 * 1024 * 1024
-MEDIA_MAX_DOWNLOAD_SIZE = 25 * 1024 * 1024
-MEDIA_READ_CHUNK_SIZE = 64 * 1024
-
-DESCRIPTION_TRUNCATION_SUFFIX = "\n\n*Описание сокращено из-за лимита Discord.*"
-
-MEDIA_FILE_EXTENSIONS = frozenset({
-    ".apng",
-    ".avif",
-    ".bmp",
-    ".gif",
-    ".jpeg",
-    ".jpg",
-    ".m4v",
-    ".mkv",
-    ".mov",
-    ".mp4",
-    ".png",
-    ".webm",
-    ".webp",
-})
-
 HTTP_TIMEOUT_SECONDS = float(os.environ.get("CHANGELOG_HTTP_TIMEOUT", "30"))
 DISCORD_MAX_RETRIES = int(os.environ.get("CHANGELOG_DISCORD_RETRIES", "5"))
-
-DEFAULT_EMBED_COLOR = int(os.environ.get("CHANGELOG_EMBED_COLOR", "5865F2"), 16)
-PUBLISH_EMBED_COLOR = int(os.environ.get("PUBLISH_EMBED_COLOR", "57F287"), 16)
+CHANGELOG_REPOSITORY_FILE = os.environ.get("CHANGELOG_REPOSITORY_FILE") or "Resources/Changelog/ArcaneChangelog.yml"
+CHANGELOG_FILE = os.environ.get("CHANGELOG_FILE") or CHANGELOG_REPOSITORY_FILE
+IGNORED_PUBLISH_RUNS = frozenset(filter(None, (value.strip() for value in os.environ.get("CHANGELOG_IGNORED_RUNS", "").split(","))))
 PUBLISH_ROLE_ID = os.environ.get("CHANGELOG_PUBLISH_ROLE_ID", "1512901533677916280")
-CHANGELOG_FOOTER = os.environ.get("CHANGELOG_FOOTER", "Arcane Station • Changelog")
+PUBLISH_EMBED_COLOR = int(os.environ.get("PUBLISH_EMBED_COLOR", "57F287"), 16)
 WEBHOOK_USERNAME = os.environ.get("CHANGELOG_WEBHOOK_USERNAME")
 WEBHOOK_AVATAR_URL = os.environ.get("CHANGELOG_WEBHOOK_AVATAR_URL")
-
-CHANGE_TYPES: dict[str, tuple[str, str, int]] = {
-    "Add": ("🆕", "Добавлено", 0x57F287),
-    "Fix": ("🐛", "Исправлено", 0xED4245),
-    "Tweak": ("⚒️", "Изменено", 0xFEE75C),
-    "Remove": ("🗑️", "Удалено", 0x992D22),
-}
-UNKNOWN_CHANGE_TYPE = ("📝", "Прочее", DEFAULT_EMBED_COLOR)
-CHANGE_TYPE_ORDER = ("Add", "Fix", "Tweak", "Remove")
-
-ChangelogEntry = dict[str, Any]
+PUBLISH_WORKFLOW_PATHS = frozenset({".github/workflows/publish.yml", ".github/workflows/publish-with-changelog.yml"})
 
 
-class DiscordFileTooLarge(RuntimeError):
-    """Raised when Discord rejects a webhook message because a file is too large."""
-
-_used_media_names: set[str] = set()
-
-
-def main() -> None:
-    if not DISCORD_WEBHOOK_URL:
-        print("No Discord webhook URL found; skipping Discord send")
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--preflight", action="store_true", help="Validate the delivery baseline and recovery inputs without sending.")
+    modes.add_argument("--publish-notification", action="store_true", help="Send the separate CDN publication notice.")
+    modes.add_argument("--restore-published-snapshot", action="store_true", help="Restore the exact journal from CHANGELOG_PUBLISHED_RUN_ID.")
+    args = parser.parse_args([] if argv is None else argv)
+    if os.environ.get("SS14_CHANGELOG_DEBUG", "").lower() in {"1", "true", "yes"}:
+        if os.environ.get("GITHUB_ACTIONS") == "true" or args.publish_notification or args.restore_published_snapshot:
+            raise ValueError("SS14_CHANGELOG_DEBUG is only supported for an offline changelog preview")
+        render_debug_preview()
         return
-
-    if "--publish-notification" in sys.argv:
+    if args.restore_published_snapshot:
+        restore_published_snapshot()
+        return
+    if not args.publish_notification:
+        state = DeliveryState(os.environ["CHANGELOG_DELIVERY_STATE"])
+        # Even configuration/preflight failures leave an unprepared receipt. It
+        # cannot replace an authoritative state, but proves no HTTP POST was made.
+        state.save()
+    if not DISCORD_WEBHOOK_URL:
+        raise RuntimeError("DISCORD_WEBHOOK_URL is empty; configure CHANGELOG_DISCORD_WEBHOOK before publishing")
+    discord_webhook_url()
+    if args.publish_notification:
         with requests.Session() as session:
             send_publish_notification(session)
         return
 
-    if DEBUG:
-        last_changelog_stream = DEBUG_CHANGELOG_FILE_OLD.read_text(encoding="utf-8")
-    else:
-        # when running this normally in a GitHub actions workflow,
-        # it will get the old changelog from the GitHub API
-        last_changelog_stream = get_last_changelog()
-
-    previous = load_changelog(last_changelog_stream, "previous changelog")
-    current = load_changelog_file(Path(CHANGELOG_FILE))
-    entries = list(diff_changelog(previous, current))
-
-    if not entries:
-        print("No new changelog entries found")
+    version = os.environ["GITHUB_SHA"]
+    run_id = os.environ["GITHUB_RUN_ID"]
+    attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
+    if attempt < 1:
+        raise ValueError("GITHUB_RUN_ATTEMPT must be positive")
+    previous_stream = get_last_changelog(state)
+    current_stream = Path(CHANGELOG_FILE).read_text(encoding="utf-8")
+    previous = load_changelog(previous_stream, "previous published changelog")
+    current = load_changelog(current_stream, CHANGELOG_FILE)
+    entries = diff_changelog(previous, current)
+    state.recover(
+        os.environ.get("CHANGELOG_CONFIRMED_MESSAGES", "").split(),
+        os.environ.get("CHANGELOG_RETRY_MESSAGES", "").split(),
+    )
+    state.prepared = True
+    state.save()
+    if state.pending:
+        raise RuntimeError("A previous Discord delivery is uncertain; inspect delivery.json and use the recovery inputs")
+    # Validate all new cards before sending the first one.
+    for entry in entries:
+        list(render_entry(entry))
+    identities = [entry_key(entry) for entry in current["Entries"]]
+    state.validate_complete(current_stream, version, run_id, attempt, identities)
+    if args.preflight:
+        print(f"Changelog preflight passed: {len(entries)} new entries; no messages sent")
         return
-
-    print(f"Found {len(entries)} new changelog entr{'y' if len(entries) == 1 else 'ies'}")
 
     with requests.Session() as session:
-        for index, entry in enumerate(entries, start=1):
-            print(
-                f"Sending changelog {index}/{len(entries)} "
-                f"(id={entry.get('id', 'unknown')}, author={entry.get('author', 'unknown')})"
-            )
-            send_changelog_entry(session, entry)
+        for entry in entries:
+            state.deliver_entry(entry, render_entry, lambda payload: send_discord_payload(session, payload))
+    state.complete(current_stream, version, run_id, attempt, identities)
+    print(f"Changelog delivery completed: {len(entries)} entries; exact snapshot saved in delivery.json")
 
 
-def send_changelog_entry(session: requests.Session, entry: Mapping[str, Any]) -> None:
-    """Download an entry's media and post it through Components V2 cards."""
-    changes = entry.get("changes", [])
-    description = build_changelog_description(
-        [change for change in changes if isinstance(change, Mapping)]
-    )
-
-    media_files: list[tuple[str, str, bytes, str]] = []
-    link_urls: list[str] = []
-    for url in iter_media_urls(entry):
-        downloaded = download_media(session, url)
-        if downloaded is None:
-            print(f"Falling back to a link for media ({url})")
-            link_urls.append(url)
-            continue
-        filename, mime, data, _ = downloaded
-        media_files.append(downloaded)
-        print(f"Downloaded media ({len(data)} bytes): {url} -> {filename}")
-
-    first_payload = True
-    pending_link_urls = list(link_urls)
-    payload_gen = build_entry_cv2_payloads(entry, description, media_files, link_urls)
-    for payload, chunk_urls in payload_gen:
-        try:
-            send_discord_payload(session, payload)
-        except DiscordFileTooLarge as exc:
-            print(f"Chunk rejected as too large ({exc}); posting its links instead")
-            all_urls = [*pending_link_urls, *chunk_urls]
-            pending_link_urls.clear()
-            for fallback in build_link_fallback_payloads(
-                description if first_payload else "", all_urls
-            ):
-                send_discord_payload(session, fallback)
-        except RuntimeError as exc:
-            print(f"Media message rejected ({exc}); posting links instead")
-            remaining_urls = [
-                url for _, urls in payload_gen for url in urls
-            ]
-            all_urls = [*link_urls, *chunk_urls, *remaining_urls]
-            for fallback in build_link_fallback_payloads(description, all_urls):
-                send_discord_payload(session, fallback)
-            return
-        first_payload = False
-
-
-def build_entry_cv2_payloads(
-    entry: Mapping[str, Any],
-    description: str,
-    media_files: Sequence[tuple[str, str, bytes, str]],
-    link_urls: Sequence[str],
-) -> Iterable[tuple[dict[str, Any], Sequence[str]]]:
-    """Chunk downloaded media into CV2 messages with media gallery cards.
-
-    Yields ``(payload, urls)`` pairs; the URLs let callers fall back to plain
-    links when Discord rejects a chunk. The first chunk rides inside the
-    changelog card; overflow media go into their own cards. Every chunk
-    respects the media gallery item cap and an attachment byte budget so each
-    message stays well-formed.
-    """
-    if not media_files:
-        container = build_entry_container(entry, description, [], link_urls)
-        yield make_media_payload(container, [])
-        return
-
-    remaining = list(media_files)
-    first = True
-    while remaining:
-        chunk: list[tuple[str, str, bytes, str]] = []
-        chunk_bytes = 0
-        while remaining and len(chunk) < DISCORD_MEDIA_GALLERY_MAX_ITEMS:
-            _, _, data, _ = remaining[0]
-            if chunk and chunk_bytes + len(data) > DISCORD_ATTACHMENT_SIZE_LIMIT:
-                break
-            chunk.append(remaining.pop(0))
-            chunk_bytes += len(data)
-
-        if first:
-            container = build_entry_container(
-                entry, description, gallery_items(chunk), link_urls
-            )
-            first = False
-        else:
-            container = build_media_overflow_container(entry, gallery_items(chunk))
-
-        yield make_media_payload(container, chunk)
-
-
-def build_media_overflow_container(
-    entry: Mapping[str, Any],
-    gallery_items: Sequence[Mapping[str, Any]],
-) -> dict[str, Any]:
-    """CV2 card carrying media gallery items beyond the first message."""
-    author = sanitize_text(entry.get("author"), "Неизвестный автор")
-    url = normalize_url(entry.get("url"))
-    pr_number = extract_pr_number(url)
-    entry_id = sanitize_text(entry.get("id"), "unknown")
-    raw_time = entry.get("time")
-
-    if pr_number and url:
-        title = f"**Медиа • [PR #{pr_number}]({url})**"
-    elif pr_number:
-        title = f"**Медиа • PR #{pr_number}**"
-    else:
-        title = "**Дополнительные медиа**"
-
-    footer_parts: list[str] = []
-    if raw_time:
-        try:
-            from datetime import datetime
-            dt = datetime.fromisoformat(str(raw_time))
-            footer_parts.append(dt.strftime("%d.%m.%Y %H:%M"))
-        except (ValueError, TypeError):
-            footer_parts.append(str(raw_time))
-    footer_parts.append(f"ID: {entry_id}")
-
-    return {
-        "type": 17,
-        "accent_color": DEFAULT_EMBED_COLOR,
-        "components": [
-            {"type": 10, "content": f"👤 **{author}**"},
-            {"type": 10, "content": title},
-            {"type": 14, "divider": True, "spacing": 1},
-            {"type": 12, "items": list(gallery_items)},
-            {"type": 14, "divider": True, "spacing": 1},
-            {"type": 10, "content": f"-# 🕐 {' • '.join(footer_parts)}"},
-        ],
-    }
-
-
-def gallery_items(files: Sequence[tuple[str, str, bytes, str]]) -> list[dict[str, Any]]:
-    """Media gallery items referencing uploaded attachments by filename."""
-    return [
-        {"media": {"url": f"attachment://{filename}"}}
-        for filename, _, _, _ in files
-    ]
-
-
-def make_media_payload(
-    container: Mapping[str, Any],
-    files: Sequence[tuple[str, str, bytes, str]],
-) -> tuple[dict[str, Any], Sequence[str]]:
-    """Pack a CV2 container and its attachments into a webhook payload.
-
-    Returns ``(payload, urls)`` so callers can fall back to links for a chunk
-    Discord rejected.
-    """
-    attachments = [(filename, mime, data) for filename, mime, data, _ in files]
-    urls = [file_url for _, _, _, file_url in files]
-    return {"components": [container], "attachments": attachments}, urls
-
-
-def make_link_block(link_urls: Sequence[str]) -> str:
-    """A text block listing media that could only be shared as links."""
-    return "\n".join(f"🔗 {url}" for url in link_urls)
-
-
-def truncate_lines(text: str, limit: int) -> str:
-    """Trim a text block whole lines, never splitting a line in the middle."""
-    if len(text) <= limit:
-        return text
-
-    kept: list[str] = []
-    used = 0
-    for line in text.splitlines():
-        line_len = len(line) + (1 if kept else 0)
-        if kept and used + line_len > limit:
-            break
-        kept.append(line)
-        used += line_len
-
-    if not kept:
-        return truncate(text.splitlines()[0], limit)
-    return "\n".join(kept)
-
-
-def build_link_fallback_payloads(
-    description: str,
-    link_urls: Sequence[str],
-) -> list[dict[str, Any]]:
-    """Plain-text fallback messages for media that could not be attached.
-
-    Same ``content`` channel as the legacy path: one message per
-    ``DISCORD_CONTENT_LIMIT``. URLs are never split; a link line is either
-    kept whole in one message or skipped if it alone would exceed the limit.
-    """
-    if not link_urls:
-        if description:
-            return [{"content": truncate(description, DISCORD_CONTENT_LIMIT)}]
-        return []
-
-    lines = [f"🔗 {url}" for url in link_urls]
-    if any(len(line) > DISCORD_CONTENT_LIMIT for line in lines):
-        print("Skipping media URL too long for a Discord link message")
-        lines = [line for line in lines if len(line) <= DISCORD_CONTENT_LIMIT]
-
-    full = f"{description}\n\n" + "\n".join(lines) if description else "\n".join(lines)
-    if len(full) <= DISCORD_CONTENT_LIMIT:
-        return [{"content": full}]
-
-    payloads: list[dict[str, Any]] = []
-    if description:
-        payloads.append({"content": truncate(description, DISCORD_CONTENT_LIMIT)})
-
-    current: list[str] = []
-    current_len = 0
-    for line in lines:
-        line_len = len(line) + (1 if current else 0)
-        if current and current_len + line_len > DISCORD_CONTENT_LIMIT:
-            payloads.append({"content": "\n".join(current)})
-            current = [line]
-            current_len = len(line)
-        else:
-            current.append(line)
-            current_len += line_len
-    if current:
-        payloads.append({"content": "\n".join(current)})
-    return payloads
+def render_debug_preview():
+    previous_path = Path(os.environ.get("CHANGELOG_DEBUG_BASE", "Resources/Changelog/Old.yml"))
+    previous = load_changelog(previous_path.read_text(encoding="utf-8-sig"), str(previous_path))
+    current = load_changelog(Path(CHANGELOG_FILE).read_text(encoding="utf-8-sig"), CHANGELOG_FILE)
+    payloads = [payload for entry in diff_changelog(previous, current) for payload in render_entry(entry)]
+    output = Path(os.environ.get("CHANGELOG_DEBUG_OUTPUT", "Resources/Changelog/DiscordDebug.json"))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(payloads, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote {len(payloads)} offline Discord messages to {output}")
 
 
 def load_changelog(stream: str, source: str) -> dict[str, Any]:
     try:
         data = yaml.safe_load(stream)
-    except yaml.YAMLError as exc:
-        raise RuntimeError(f"Failed to parse {source}: {exc}") from exc
-
-    if not isinstance(data, dict):
-        raise RuntimeError(f"Invalid {source}: expected a YAML mapping")
-
-    entries = data.get("Entries")
-    if not isinstance(entries, list):
-        raise RuntimeError(f"Invalid {source}: missing or invalid 'Entries' list")
-
+    except yaml.YAMLError as error:
+        raise RuntimeError(f"Failed to parse {source}: {error}") from error
+    if not isinstance(data, dict) or not isinstance(data.get("Entries"), list):
+        raise RuntimeError(f"Invalid {source}: expected an Entries list")
+    if any(not isinstance(entry, dict) or "id" not in entry for entry in data["Entries"]):
+        raise RuntimeError(f"Invalid {source}: each entry must have an ID")
     return data
 
 
-def load_changelog_file(path: Path) -> dict[str, Any]:
-    try:
-        stream = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise RuntimeError(f"Failed to read changelog file '{path}': {exc}") from exc
-
-    return load_changelog(stream, str(path))
+def entry_key(entry):
+    return entry.get("url") or "id:" + str(entry["id"])
 
 
-def get_most_recent_workflow(
-    sess: requests.Session,
-    github_repository: str,
-    github_run: str,
-    publish_workflows: Iterable[str] = PUBLISH_WORKFLOWS,
-    ignored_runs: Iterable[str] = IGNORED_PUBLISH_RUNS,
-) -> dict[str, Any] | None:
-    """Find the newest usable successful run across configured publish workflows."""
-    workflow_run = get_current_run(sess, github_repository, github_run)
-    ignored_run_ids = {str(run) for run in ignored_runs}
-
-    workflow_urls = [workflow_run["workflow_url"]]
-    if publish_workflows:
-        workflows_url = f"{GITHUB_API_URL}/repos/{github_repository}/actions/workflows"
-        workflow_urls = [
-            f"{workflows_url}/{quote(workflow, safe='')}"
-            for workflow in publish_workflows
-        ]
-
-    past_runs: list[dict[str, Any]] = []
-    for workflow_url in workflow_urls:
-        response = get_past_runs(sess, workflow_url, workflow_run["created_at"])
-        past_runs.extend(
-            run
-            for run in response.get("workflow_runs", [])
-            if run.get("id") != workflow_run.get("id")
-            and str(run.get("id")) not in ignored_run_ids
-        )
-
-    return max(past_runs, key=lambda run: run.get("created_at", ""), default=None)
-
-    raise RuntimeError("Could not find a previous successful publish run")
+def diff_changelog(old: Mapping[str, Any], current: Mapping[str, Any]) -> list[dict[str, Any]]:
+    current_by_id = {entry["id"]: entry for entry in current["Entries"]}
+    old_keys = set()
+    for previous in old["Entries"]:
+        candidate = current_by_id.get(previous["id"])
+        # Enriching an unchanged legacy entry with its PR URL is attribution, not
+        # a new change. The content check prevents accepting a reused numeric ID.
+        if not previous.get("url") and candidate:
+            if any(previous.get(field) != candidate.get(field) for field in ("author", "time", "changes")):
+                raise RuntimeError("The journal replaced a legacy entry under a previously published PR's numeric ID; refusing an ambiguous baseline")
+            if candidate.get("url"):
+                previous = candidate
+        old_keys.add(entry_key(previous))
+    current_keys = {entry_key(entry) for entry in current["Entries"]}
+    if not old_keys <= current_keys:
+        raise RuntimeError("The journal omits previously published PRs; refusing to reset the Discord baseline to an older or incomplete history")
+    def order(entry):
+        try:
+            merged = timestamp(str(entry.get("time", "")))
+        except ValueError:
+            merged = datetime.min.replace(tzinfo=timezone.utc)
+        return merged, str(entry_key(entry))
+    # Keep stored IDs and journal order intact; backfills belong at their merge
+    # time within this delivery batch, rather than after more recent changes.
+    return sorted((entry for entry in current["Entries"] if entry_key(entry) not in old_keys), key=order)
 
 
-def get_current_run(
-    sess: requests.Session, github_repository: str, github_run: str
-) -> dict[str, Any]:
-    response = sess.get(
-        f"{GITHUB_API_URL}/repos/{github_repository}/actions/runs/{github_run}",
-        timeout=HTTP_TIMEOUT_SECONDS,
-    )
+def github_session():
+    session = requests.Session()
+    session.headers.update({
+        "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    })
+    return session
+
+
+def get_current_run(session, repository, run_id):
+    response = session.get(f"{GITHUB_API_URL}/repos/{repository}/actions/runs/{run_id}", timeout=HTTP_TIMEOUT_SECONDS)
     response.raise_for_status()
     return response.json()
 
 
-def get_past_runs(
-    sess: requests.Session, workflow_url: str, current_run_created_at: str
-) -> dict[str, Any]:
-    """Get successful workflow runs that happened before the current run."""
-    params = {
-        "status": "success",
-        "created": f"<={current_run_created_at}",
-        "per_page": 100,
-    }
-    response = sess.get(
-        f"{workflow_url}/runs",
-        params=params,
-        timeout=HTTP_TIMEOUT_SECONDS,
-    )
-    response.raise_for_status()
-    return response.json()
+def get_past_runs(session, current):
+    """Include failed runs: an optional notice cannot invalidate delivered CL.
+
+    There is no cutoff at current.created_at: a rerun of an old workflow must see
+    newer deliveries. Receipts are ordered by their own artifact timestamps.
+    """
+    url = f"{current['workflow_url']}/runs"
+    params = {"per_page": 100, "branch": current["head_branch"]}
+    while url:
+        response = session.get(url, params=params, timeout=HTTP_TIMEOUT_SECONDS)
+        response.raise_for_status()
+        for run in response.json()["workflow_runs"]:
+            if run["id"] != current["id"] and run["status"] == "completed" and run.get("head_branch") == current.get("head_branch"):
+                yield run
+        url = response.links.get("next", {}).get("url")
+        params = None
 
 
-def get_last_changelog() -> str:
-    github_repository = os.environ["GITHUB_REPOSITORY"]
-    github_run = os.environ["GITHUB_RUN_ID"]
-    github_token = os.environ["GITHUB_TOKEN"]
-
-    with requests.Session() as session:
-        session.headers.update(
-            {
-                "Authorization": f"Bearer {github_token}",
-                "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28",
-                "User-Agent": "arcane-changelog-action",
-            }
-        )
-
-        most_recent = get_most_recent_workflow(
-            session, github_repository, github_run
-        )
-        if most_recent is None:
-            workflows = ", ".join(PUBLISH_WORKFLOWS) or "the current workflow"
-            raise RuntimeError(
-                f"No previous successful publish run found in {workflows}; "
-                "cannot calculate the changelog diff"
-            )
-
-        last_sha = most_recent["head_sha"]
-        print(f"Last successful publish job was {most_recent['id']}: {last_sha}")
-        return get_last_changelog_by_sha(session, last_sha, github_repository)
-
-
-def get_last_changelog_by_sha(
-    sess: requests.Session, sha: str, github_repository: str
-) -> str:
-    """Fetch the changelog file as it existed at a specific Git SHA."""
-    response = sess.get(
-        f"{GITHUB_API_URL}/repos/{github_repository}/contents/{CHANGELOG_FILE}",
-        headers={"Accept": "application/vnd.github.raw"},
-        params={"ref": sha},
-        timeout=HTTP_TIMEOUT_SECONDS,
+def file_at_revision(session, repository, path, sha):
+    response = session.get(
+        f"{GITHUB_API_URL}/repos/{repository}/contents/{quote(path, safe='/')}",
+        headers={"Accept": "application/vnd.github.raw"}, params={"ref": sha}, timeout=HTTP_TIMEOUT_SECONDS,
     )
     response.raise_for_status()
     return response.text
 
 
-def diff_changelog(
-    old: Mapping[str, Any], cur: Mapping[str, Any]
-) -> Iterable[ChangelogEntry]:
-    """Yield entries that are present now but were absent in the previous publish."""
-    old_ids = {
-        entry.get("id")
-        for entry in old.get("Entries", [])
-        if isinstance(entry, dict) and "id" in entry
-    }
-
-    for entry in cur.get("Entries", []):
-        if not isinstance(entry, dict):
-            continue
-        if entry.get("id") not in old_ids:
-            yield entry
+def workflow_path(run):
+    path = run.get("path", "").split("@", 1)[0]
+    if path not in PUBLISH_WORKFLOW_PATHS:
+        raise ValueError("The selected run is not an Arcane publication workflow")
+    return path
 
 
-def normalize_url(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-
-    value = value.strip()
-    if not value:
-        return None
-
-    parsed = urlparse(value)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        return None
-
-    return value
-
-
-def extract_pr_number(url: str | None) -> str | None:
-    if not url:
-        return None
-
-    path = urlparse(url).path.rstrip("/")
-    if not path:
-        return None
-
-    last_part = path.rsplit("/", 1)[-1]
-    return last_part if last_part.isdigit() else None
-
-
-def sanitize_text(value: Any, fallback: str = "") -> str:
-    if value is None:
-        return fallback
-
-    text = str(value).replace("\r\n", "\n").replace("\r", "\n").strip()
-    return text or fallback
-
-
-def truncate(text: str, limit: int, suffix: str = "…") -> str:
-    if len(text) <= limit:
-        return text
-
-    if limit <= len(suffix):
-        return suffix[:limit]
-
-    return text[: limit - len(suffix)].rstrip() + suffix
-
-
-def get_change_type_info(change_type: Any) -> tuple[str, str, int]:
-    return CHANGE_TYPES.get(str(change_type), UNKNOWN_CHANGE_TYPE)
-
-
-def build_changelog_description(changes: Sequence[Mapping[str, Any]]) -> str:
-    grouped: dict[str, list[str]] = defaultdict(list)
-    unknown_types: list[str] = []
-
-    for change in changes:
-        change_type = sanitize_text(change.get("type"), "Other")
-        message = sanitize_text(change.get("message"), "Без описания")
-
-        # Keep multiline entries readable inside a bullet point.
-        message = message.replace("\n", "\n  ")
-        grouped[change_type].append(message)
-        if change_type not in CHANGE_TYPES and change_type not in unknown_types:
-            unknown_types.append(change_type)
-
-    ordered_types = [change_type for change_type in CHANGE_TYPE_ORDER if grouped[change_type]]
-    ordered_types.extend(unknown_types)
-
-    sections: list[str] = []
-    for change_type in ordered_types:
-        emoji, label, _ = get_change_type_info(change_type)
-        messages = "\n".join(f"• {message}" for message in grouped[change_type])
-        sections.append(f"**{emoji} {label}**\n{messages}")
-
-    if not sections:
-        return "*В этой записи нет описанных изменений.*"
-
-    full_description = "\n\n".join(sections)
-    if len(full_description) <= DISCORD_EMBED_DESCRIPTION_LIMIT:
-        return full_description
-
-    # Preserve as much information as possible while keeping exactly one embed
-    # per changelog entry.
-    suffix = "\n\n*Описание сокращено из-за лимита Discord.*"
-    return truncate(
-        full_description,
-        DISCORD_EMBED_DESCRIPTION_LIMIT,
-        suffix=suffix,
+def producer_protocol(session, repository, run):
+    """Inspect the producer revision; missing artifacts never prove a legacy run."""
+    workflow = yaml.safe_load(file_at_revision(session, repository, workflow_path(run), run["head_sha"]))
+    if not isinstance(workflow, dict) or not isinstance(workflow.get("jobs"), dict):
+        raise RuntimeError("Cannot establish the publication protocol of the historical workflow")
+    environments = [workflow.get("env", {})]
+    steps = []
+    for job in workflow["jobs"].values():
+        environments.append(job.get("env", {}))
+        steps.extend(job.get("steps", []))
+    environments.extend(step.get("env", {}) for step in steps)
+    receipt_env = any("CHANGELOG_DELIVERY_STATE" in env for env in environments if isinstance(env, dict))
+    snapshot = any(
+        str(step.get("uses", "")).startswith("actions/upload-artifact@")
+        and step.get("with", {}).get("name") == SNAPSHOT_ARTIFACT for step in steps
     )
+    commands = "\n".join(str(step.get("run", "")) for step in steps)
+    # The old producer packaged a checked-out journal. A producer which rebuilds
+    # that journal must retain its snapshot, even if its artifact upload failed.
+    generated = bool(re.search(r"(?:reconcile|batch_changelog|changelog)\.(?:js|py)\b", commands))
+    receipts = receipt_env
+    if not receipts and "actions_changelogs_since_last_run.py" in commands:
+        source = file_at_revision(session, repository, "Tools/actions_changelogs_since_last_run.py", run["head_sha"])
+        tree = ast.parse(source)
+        receipts |= any(
+            isinstance(node, ast.ImportFrom) and node.module == "changelog.delivery"
+            or isinstance(node, ast.Import) and any(alias.name == "changelog.delivery" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+    return {"receipts": receipts, "snapshot": snapshot, "generated": generated}
 
 
-def choose_embed_color(changes: Sequence[Mapping[str, Any]]) -> int:
-    change_types = {sanitize_text(change.get("type")) for change in changes}
-    known_types = [change_type for change_type in CHANGE_TYPE_ORDER if change_type in change_types]
-
-    if len(known_types) == 1:
-        return CHANGE_TYPES[known_types[0]][2]
-
-    return DEFAULT_EMBED_COLOR
+def get_last_changelog_by_sha(session, sha, repository):
+    # Unlike a newly introduced journal, the old Arcane journal already contains
+    # delivered entries. A missing file is an error, never an empty baseline.
+    stream = file_at_revision(session, repository, CHANGELOG_REPOSITORY_FILE, sha)
+    load_changelog(stream, "legacy published changelog")
+    return stream
 
 
-def build_entry_container(
-    entry: Mapping[str, Any],
-    description: str,
-    gallery_items: Sequence[Mapping[str, Any]],
-    link_urls: Sequence[str] = (),
-) -> dict[str, Any]:
-    """Build a Components V2 container card for one changelog entry.
-
-    CV2 disables classic ``embeds``, so the entry is rendered as a type-17
-    container holding text displays and a media gallery. Media whose download
-    failed is appended as plain link lines instead.
-    """
-    author = sanitize_text(entry.get("author"), "Неизвестный автор")
-    url = normalize_url(entry.get("url"))
-    pr_number = extract_pr_number(url)
-    entry_id = sanitize_text(entry.get("id"), "unknown")
-    raw_time = entry.get("time")
-
-    raw_changes = entry.get("changes", [])
-    changes: list[Mapping[str, Any]] = [
-        change for change in raw_changes if isinstance(change, Mapping)
-    ] if isinstance(raw_changes, list) else []
-
-    if pr_number and url:
-        title = f"**Ченджлог • [PR #{pr_number}]({url})**"
-    elif pr_number:
-        title = f"**Ченджлог • PR #{pr_number}**"
-    else:
-        title = "**Новый ченджлог**"
-
-    components: list[dict[str, Any]] = [
-        {"type": 10, "content": f"👤 **{author}**"},
-        {"type": 10, "content": title},
-        {"type": 14, "divider": True, "spacing": 1},
-    ]
-
-    budget = max(
-        DISCORD_CV2_TEXT_LIMIT
-        - sum(len(str(component.get("content", ""))) for component in components),
-        1,
-    )
-    link_block = make_link_block(link_urls)
-    if link_block:
-        if len(link_block) >= budget:
-            link_block = truncate_lines(link_block, max(budget // 2, 8))
-        description_limit = max(budget - len(link_block), 1)
-    else:
-        description_limit = budget
-
-    components.append(
-        {
-            "type": 10,
-            "content": truncate(
-                description,
-                description_limit,
-                suffix=DESCRIPTION_TRUNCATION_SUFFIX,
-            ),
-        }
-    )
-    if link_block:
-        components.append({"type": 10, "content": link_block})
-
-    if gallery_items:
-        components.append({"type": 14, "divider": True, "spacing": 1})
-        components.append({"type": 12, "items": list(gallery_items)})
-
-    footer_parts: list[str] = []
-    if raw_time:
-        try:
-            from datetime import datetime, timezone
-            dt = datetime.fromisoformat(str(raw_time))
-            footer_parts.append(dt.strftime("%d.%m.%Y %H:%M"))
-        except (ValueError, TypeError):
-            footer_parts.append(str(raw_time))
-    footer_parts.append(f"ID: {entry_id}")
-
-    components.append({"type": 14, "divider": True, "spacing": 1})
-    components.append({"type": 10, "content": f"-# 🕐 {' • '.join(footer_parts)}"})
-
-    return {"type": 17, "accent_color": choose_embed_color(changes), "components": components}
+def run_time(run):
+    return run.get("updated_at", run["created_at"])
 
 
-def iter_media_urls(entry: Mapping[str, Any]) -> Iterable[str]:
-    """Yield validated, deduplicated media URLs from a changelog entry."""
-    media = entry.get("media", [])
-    if not isinstance(media, list):
-        return
-
-    seen: set[str] = set()
-    for value in media:
-        try:
-            url = normalize_url(value)
-            if not url:
-                continue
-            parsed = urlparse(url)
-            if not parsed.hostname or parsed.username or parsed.password:
-                continue
-        except ValueError:
-            continue
-
-        if any(char.isspace() or ord(char) < 32 or char in '<>"`' for char in url):
-            continue
-        if len(url) > DISCORD_MEDIA_URL_LIMIT:
-            print(f"Skipping media URL exceeding Discord's limit (entry {entry.get('id')})")
-            continue
-        if url in seen:
-            continue
-        seen.add(url)
-        yield url
+def timestamp(value):
+    result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return result if result.tzinfo else result.replace(tzinfo=timezone.utc)
 
 
-class MediaTypeError(RuntimeError):
-    """Raised when a downloaded media file has unrecognized content."""
-
-
-def detect_media_type(data: bytes) -> tuple[str, str]:
-    """Identify (mime, extension) from magic bytes; raise MediaTypeError otherwise."""
-    if data.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg", ".jpg"
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png", ".png"
-    if data.startswith((b"GIF87a", b"GIF89a")):
-        return "image/gif", ".gif"
-    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
-        return "image/webp", ".webp"
-    if data.startswith(b"\x1a\x45\xdf\xa3"):
-        return "video/webm", ".webm"
-    if len(data) >= 12 and data[4:8] == b"ftyp":
-        brand = data[8:12]
-        if brand in (
-            b"qt  ",
-            b"isom",
-            b"iso2",
-            b"iso3",
-            b"mp41",
-            b"mp42",
-            b"avc1",
-            b"avc3",
-            b"dash",
-            b"M4V ",
-        ):
-            if brand == b"M4V ":
-                return "video/m4v", ".m4v"
-            if brand == b"qt  ":
-                return "video/quicktime", ".mov"
-            return "video/mp4", ".mp4"
-    raise MediaTypeError("unrecognized media content")
-
-
-def send_get(session: requests.Session, url: str) -> requests.Response:
-    """Streaming GET for media downloads, letting the session follow redirects."""
-    request = requests.Request("GET", url)
-    prepared = session.prepare_request(request)
-    return session.send(
-        prepared,
-        stream=True,
+def require_ancestor(session, repository, baseline_sha, current_sha):
+    response = session.get(
+        f"{GITHUB_API_URL}/repos/{repository}/compare/{quote(baseline_sha, safe='')}...{quote(current_sha, safe='')}",
         timeout=HTTP_TIMEOUT_SECONDS,
-        allow_redirects=True,
     )
+    response.raise_for_status()
+    if response.json().get("status") not in ("ahead", "identical"):
+        raise ValueError("The recovery baseline must be an ancestor of the current published revision")
 
 
-def download_media(
-    session: requests.Session,
-    url: str,
-) -> tuple[str, str, bytes, str] | None:
-    """Download a media file and return (filename, mime, data, url).
-
-    Returns None when the file cannot be fetched or exceeds
-    ``MEDIA_MAX_DOWNLOAD_SIZE``; callers fall back to sharing a bare link.
-    """
+def recovery_checkpoints():
+    raw = os.environ.get("CHANGELOG_RECOVERY_CHECKPOINTS", "").strip()
+    if not raw:
+        return []
     try:
-        response = send_get(session, url)
-        response.raise_for_status()
+        values = json.loads(raw)
+    except ValueError:
+        raise ValueError("CHANGELOG_RECOVERY_CHECKPOINTS must be a JSON array") from None
+    if not isinstance(values, list):
+        raise ValueError("CHANGELOG_RECOVERY_CHECKPOINTS must be a JSON array")
+    result = []
+    seen = set()
+    for value in values:
+        if not isinstance(value, dict) or set(value) != {"run_id", "attempt", "artifact_id", "outcome"}:
+            raise ValueError("Each recovery checkpoint requires run_id, attempt, artifact_id and outcome")
+        if any(not re.fullmatch(r"[1-9][0-9]*", str(value[field])) for field in ("run_id", "attempt", "artifact_id")):
+            raise ValueError("Checkpoint run_id, attempt and artifact_id must be positive integers")
+        if value["outcome"] not in ("all", "none"):
+            raise ValueError("Checkpoint outcome must be all or none; partial deliveries require their original receipt")
+        checkpoint = {"run_id": str(value["run_id"]), "attempt": int(value["attempt"]),
+                      "artifact_id": int(value["artifact_id"]), "outcome": value["outcome"]}
+        key = f"{checkpoint['run_id']}:{checkpoint['attempt']}"
+        if key in seen:
+            raise ValueError("A recovery checkpoint must name each run and attempt only once")
+        seen.add(key)
+        result.append(checkpoint)
+    return result
 
-        content_length = response.headers.get("Content-Length")
-        if content_length:
-            try:
-                if int(content_length) > MEDIA_MAX_DOWNLOAD_SIZE:
-                    print(
-                        f"Media too large to download ({url}): {content_length} bytes"
-                    )
-                    return None
-            except ValueError:
-                pass
 
-        data = bytearray()
-        for chunk in response.iter_content(chunk_size=MEDIA_READ_CHUNK_SIZE):
-            if not chunk:
-                continue
-            data.extend(chunk)
-            if len(data) > MEDIA_MAX_DOWNLOAD_SIZE:
-                print(f"Media exceeded the download cap ({url})")
+def apply_recovery_checkpoints(session, repository, current, runs, state):
+    """Apply operator attestations, without reconstructing a lost delivery plan."""
+    known_runs = {str(run["id"]): run for run in runs}
+    snapshots = {}
+    for checkpoint in recovery_checkpoints():
+        key = f"{checkpoint['run_id']}:{checkpoint['attempt']}"
+        covered = state.covered_attempts.get(key)
+        if covered is not None:
+            if any(covered.get(field) != value for field, value in checkpoint.items()):
+                raise ValueError("A recorded recovery checkpoint cannot be replaced with a different assertion")
+            # A native rerun keeps its inputs even after the source artifact expires.
+            continue
+        run = known_runs.get(checkpoint["run_id"])
+        if (run is None or run.get("status") != "completed"
+                or run.get("repository", {}).get("full_name") != repository
+                or run.get("workflow_url") != current.get("workflow_url")
+                or run.get("head_branch") != current.get("head_branch")):
+            raise ValueError("A recovery checkpoint must name a completed run of this workflow, repository and branch")
+        workflow_path(run)
+        if checkpoint["attempt"] > run.get("run_attempt", 1):
+            raise ValueError("The recovery checkpoint names an attempt that did not run")
+        if not producer_protocol(session, repository, run)["receipts"]:
+            raise ValueError("Recovery checkpoints only cover producers using delivery receipts")
+        step = delivery_attempt(session, GITHUB_API_URL, repository, run["id"], checkpoint["attempt"])
+        if step is None:
+            raise ValueError("The checkpoint has no recorded Discord attempt; its delivery cannot be established")
+        require_ancestor(session, repository, run["head_sha"], current["head_sha"])
+        if run["id"] not in snapshots:
+            snapshots[run["id"]] = artifacts(session, GITHUB_API_URL, repository, run["id"], name=SNAPSHOT_ARTIFACT)
+        artifact = next((item for item in snapshots[run["id"]]
+                         if item["id"] == checkpoint["artifact_id"] and item["name"] == SNAPSHOT_ARTIFACT), None)
+        if artifact is None:
+            raise ValueError("The checkpoint artifact must be the published-changelog of its selected run")
+        try:
+            if (not isinstance(artifact.get("created_at"), str) or not isinstance(step.get("started_at"), str)
+                    or timestamp(artifact["created_at"]) > timestamp(step["started_at"])):
+                raise ValueError
+        except ValueError:
+            raise ValueError("The checkpoint artifact must have existed before its recorded Discord attempt started") from None
+        from publish_multi_request import get_public_client_hash
+        client_hash = get_public_client_hash(run["head_sha"]).lower()
+        stream = matching_published_snapshot(session, [artifact], client_hash)
+        restored = load_changelog(stream, "operator-verified packaged snapshot")
+        baseline = load_changelog(state.snapshot["changelog"], "confirmed snapshot")
+        try:
+            delta = diff_changelog(baseline, restored)
+        except RuntimeError:
+            # A late rerun can cover an older journal, but cannot roll back a
+            # newer snapshot or replace it with an incompatible history.
+            diff_changelog(restored, baseline)
+            delta = None
+        if checkpoint["outcome"] == "none":
+            keys = state.payload_keys(entry_key(entry) for entry in delta or ())
+            if keys & state.confirmed:
+                raise ValueError("A none checkpoint contradicts known confirmed parts of this changelog")
+        elif delta is not None:
+            state.snapshot = {"changelog": stream, "version": run["head_sha"], "run_id": str(run["id"]),
+                              "attempt": checkpoint["attempt"], "completed_at": datetime.now(timezone.utc).isoformat()}
+        state.covered_attempts[key] = {**checkpoint, "client_sha256": client_hash,
+                                      "changelog_sha256": hashlib.sha256(stream.encode("utf-8")).hexdigest()}
+
+
+def get_last_changelog(state) -> str:
+    repository = os.environ["GITHUB_REPOSITORY"]
+    run_id = os.environ["GITHUB_RUN_ID"]
+    with github_session() as session:
+        current = get_current_run(session, repository, run_id)
+        runs = list(get_past_runs(session, current))
+        if current.get("run_attempt", 1) > 1:
+            runs.append(current)
+        inventory = {}
+        catalog = {}
+        receipt = None
+        bootstrapping = False
+        base_run_id = os.environ.get("CHANGELOG_BASE_RUN_ID")
+        selected = None
+        if base_run_id:
+            if not base_run_id.isdecimal():
+                raise ValueError("CHANGELOG_BASE_RUN_ID must be a run ID")
+            selected = get_current_run(session, repository, base_run_id)
+            if (selected.get("repository", {}).get("full_name", repository) != repository or selected["status"] != "completed"
+                    or selected.get("workflow_url") != current.get("workflow_url")):
+                raise ValueError("The recovery baseline must be a completed run of this publication workflow and repository")
+            selected_history = []
+            if selected.get("head_branch") != current.get("head_branch"):
+                # Independent branch histories can contain different pending sends.
+                # Choosing their newest receipt would silently discard the other.
+                receipt = restore_receipts(session, GITHUB_API_URL, repository, runs, state, inventory, catalog)
+                if receipt:
+                    if (state.accepted_base or {}).get("run_id") != base_run_id:
+                        raise ValueError("A cross-branch baseline can only bootstrap a branch without prepared delivery receipts; recover this branch using its own baseline")
+                    require_ancestor(session, repository, state.accepted_base["version"], current["head_sha"])
+                    selected = None
+                else:
+                    bootstrapping = True
+                    selected_history = list(get_past_runs(session, selected))
+            # Include later partial sends on a bootstrap branch. Within one branch,
+            # a valid newer checkpoint can supersede an older expired receipt.
+            known_ids = {run["id"] for run in runs}
+            for run in ([selected, *selected_history] if selected is not None else []):
+                if run["id"] not in known_ids:
+                    runs.append(run)
+                    known_ids.add(run["id"])
+        if receipt is None:
+            receipt = restore_receipts(session, GITHUB_API_URL, repository, runs, state, inventory, catalog)
+        if (selected is not None and selected.get("head_branch") == current.get("head_branch")
+                and (state.accepted_base or {}).get("run_id") == base_run_id):
+            require_ancestor(session, repository, state.accepted_base["version"], current["head_sha"])
+            selected = None
+        protocols = {}
+
+        def protocol(run):
+            if run["id"] not in protocols:
+                saved = inventory.get(run["id"], [])
+                if any(a["name"].startswith(RECEIPT_PREFIX) for a in saved):
+                    protocols[run["id"]] = {"receipts": True, "snapshot": True, "generated": True}
+                else:
+                    protocols[run["id"]] = producer_protocol(session, repository, run)
+            return protocols[run["id"]]
+
+        def legacy_snapshot(run, explicit=False):
+            mode = protocol(run)
+            if mode["receipts"] or mode["snapshot"] or mode["generated"]:
                 return None
-    except requests.RequestException as exc:
-        print(f"Failed to download media ({url}): {exc}")
-        return None
+            step = delivery_attempt(session, GITHUB_API_URL, repository, run["id"], run.get("run_attempt", 1))
+            if ((step and step.get("conclusion") != "success")
+                    or (not step and run.get("conclusion") != "success")
+                    or str(run["id"]) in IGNORED_PUBLISH_RUNS):
+                if explicit:
+                    raise RuntimeError("The selected legacy run has no successful changelog delivery")
+                return None
+            stream = get_last_changelog_by_sha(session, run["head_sha"], repository)
+            return {"changelog": stream, "version": run["head_sha"], "run_id": str(run["id"]),
+                    "attempt": run.get("run_attempt", 1), "completed_at": (step or {}).get("completed_at") or run_time(run)}
 
+        if selected is not None:
+            selected_state = DeliveryState(state.filename)
+            saved = restore_receipts(session, GITHUB_API_URL, repository, [selected], selected_state, inventory, catalog)
+            baseline = selected_state.snapshot if saved else legacy_snapshot(selected, explicit=True)
+            if baseline is None or str(baseline.get("run_id")) != str(selected["id"]):
+                raise RuntimeError("The selected run has no confirmed completed changelog snapshot")
+            require_ancestor(session, repository, baseline["version"], current["head_sha"])
+            if state.snapshot is not None:
+                diff_changelog(load_changelog(state.snapshot["changelog"], "confirmed snapshot"), load_changelog(baseline["changelog"], "recovery snapshot"))
+            state.snapshot = baseline
+            state.accepted_base = {"run_id": str(selected["id"]), "attempt": baseline["attempt"],
+                                   "version": baseline["version"],
+                                   "changelog_sha256": hashlib.sha256(baseline["changelog"].encode("utf-8")).hexdigest()}
+
+        if state.snapshot is None:
+            baseline = None
+            for run in sorted(runs, key=lambda member: timestamp(run_time(member)), reverse=True):
+                if baseline and timestamp(run_time(run)) < timestamp(baseline["completed_at"]):
+                    break
+                candidate = legacy_snapshot(run)
+                if candidate and (baseline is None or timestamp(candidate["completed_at"]) > timestamp(baseline["completed_at"])):
+                    baseline = candidate
+            if baseline is None:
+                raise RuntimeError("No verified changelog baseline exists for this branch; select a completed baseline with CHANGELOG_BASE_RUN_ID before publishing")
+            state.snapshot = baseline
+            print(f"Migrating the legacy delivered journal from run {baseline['run_id']}; old entries will not be resent")
+
+        boundary = receipt["created_at"] if receipt else state.snapshot["completed_at"]
+        apply_recovery_checkpoints(session, repository, current, runs, state)
+        baseline = load_changelog(state.snapshot["changelog"], "confirmed snapshot")
+        for run in runs:
+            # A foreign receipt cannot cover this branch's lost delivery attempts.
+            run_boundary = None if bootstrapping and run.get("head_branch") == current.get("head_branch") else boundary
+            if run_boundary and timestamp(run_time(run)) < timestamp(run_boundary):
+                continue
+            saved = inventory[run["id"]]
+            attempts = run.get("run_attempt", 1) - (run["id"] == current["id"])
+            for attempt in range(1, attempts + 1):
+                if f"{run['id']}:{attempt}" in state.covered_attempts:
+                    continue
+                if any(a["name"] == f"{RECEIPT_PREFIX}{attempt}" for a in saved):
+                    continue
+                step = delivery_attempt(session, GITHUB_API_URL, repository, run["id"], attempt)
+                if step is None:
+                    continue
+                delivered_at = step.get("completed_at")
+                if delivered_at and run_boundary and timestamp(delivered_at) <= timestamp(run_boundary):
+                    continue
+                if not protocol(run)["receipts"]:
+                    historical = load_changelog(get_last_changelog_by_sha(session, run["head_sha"], repository), "legacy attempt")
+                    try:
+                        # A late rerun of an old producer cannot erase a newer
+                        # baseline; its already-covered history needs no replay.
+                        diff_changelog(historical, baseline)
+                        continue
+                    except RuntimeError:
+                        pass
+                raise RuntimeError(f"Run {run['id']} attempt {attempt} attempted Discord delivery but has no receipt; inspect the channel before recovery")
+        return state.snapshot["changelog"]
+
+
+def restore_published_snapshot():
+    repository = os.environ["GITHUB_REPOSITORY"]
+    selected_id = os.environ.get("CHANGELOG_PUBLISHED_RUN_ID", "")
+    if not selected_id.isdecimal():
+        raise ValueError("CHANGELOG_PUBLISHED_RUN_ID is required when reusing a published version")
+    with github_session() as session:
+        current = get_current_run(session, repository, os.environ["GITHUB_RUN_ID"])
+        selected = get_current_run(session, repository, selected_id)
+        workflow_path(selected)
+        if (selected.get("repository", {}).get("full_name") != repository
+                or selected.get("head_sha") != current.get("head_sha")
+                or selected.get("head_branch") != current.get("head_branch")
+                or selected.get("status") != "completed"):
+            raise ValueError("The published snapshot must come from a completed producer in this repository at the same SHA and branch")
+        saved = [a for a in artifacts(session, GITHUB_API_URL, repository, selected_id, name=SNAPSHOT_ARTIFACT)
+                 if a["name"] == SNAPSHOT_ARTIFACT]
+        if not saved:
+            raise RuntimeError("An exact published-changelog artifact with its client hash is required; the packaged journal cannot be reconstructed from Git")
+        from publish_multi_request import get_public_client_hash
+        client_hash = get_public_client_hash(current["head_sha"]).lower()
+        stream = matching_published_snapshot(session, saved, client_hash)
+        for destination, content in ((Path(CHANGELOG_FILE), stream),
+                                     (Path(os.environ["CHANGELOG_CLIENT_HASH_FILE"]), client_hash + "\n")):
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            temporary = destination.with_suffix(".tmp")
+            temporary.write_text(content, encoding="utf-8")
+            temporary.replace(destination)
+        print(f"Restored the exact packaged changelog from run {selected_id}")
+
+
+def matching_published_snapshot(session, saved, client_hash):
+    """A rerun may add same-name artifacts; the CDN package identifies its journal."""
+    matched = None
+    for artifact in saved:
+        if artifact.get("expired"):
+            continue
+        try:
+            with open_artifact(session, artifact) as archive:
+                candidate_hash = read_artifact(session, artifact, "client-sha256.txt", archive).strip()
+                if not re.fullmatch(r"[0-9a-fA-F]{64}", candidate_hash):
+                    raise RuntimeError("The published changelog artifact contains no valid client SHA256")
+                if candidate_hash.lower() != client_hash.lower():
+                    continue
+                stream = read_artifact(session, artifact, SNAPSHOT_FILENAME, archive)
+        except KeyError:
+            raise RuntimeError("The published snapshot must contain ArcaneChangelog.yml and client-sha256.txt") from None
+        load_changelog(stream, "packaged changelog snapshot")
+        if matched is not None and stream != matched:
+            raise RuntimeError("Published snapshots with the same client hash contain different journals; refusing an ambiguous recovery")
+        matched = stream
+    if matched is None:
+        raise RuntimeError("No available published changelog snapshot matches the client package on the public CDN")
+    return matched
+
+
+def discord_webhook_url(with_components=False):
     try:
-        mime, ext = detect_media_type(bytes(data))
-    except MediaTypeError:
-        ext = Path(urlparse(url).path).suffix
-        if ext not in MEDIA_FILE_EXTENSIONS:
-            print(f"Unrecognized media type ({url}); falling back to a link")
-            return None
-        mime = "application/octet-stream"
-
-    filename = f"changelog-media-{abs(hash(url))}{ext}"
-    candidate = filename
-    counter = 1
-    while candidate in _used_media_names:
-        candidate = f"changelog-media-{abs(hash(url))}-{counter}{ext}"
-        counter += 1
-    _used_media_names.add(candidate)
-    return candidate, mime, bytes(data), url
+        parsed = urlsplit(DISCORD_WEBHOOK_URL or "")
+        valid = (parsed.scheme == "https" and parsed.hostname in ("discord.com", "discordapp.com")
+                 and not parsed.username and not parsed.password and parsed.port in (None, 443)
+                 and re.fullmatch(r"/api(?:/v\d+)?/webhooks/\d+/[^/]+", parsed.path))
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ValueError("DISCORD_WEBHOOK_URL must be a Discord HTTPS webhook")
+    query = dict(parse_qsl(parsed.query))
+    query["wait"] = "true"
+    if with_components:
+        query["with_components"] = "true"
+    return urlunsplit(parsed._replace(query=urlencode(query)))
 
 
-def make_webhook_payload(
-    *,
-    content: str | None = None,
-    embeds: Sequence[Mapping[str, Any]] | None = None,
-    allowed_mentions: Mapping[str, Any] | None = None,
-) -> dict[str, Any]:
-    body: dict[str, Any] = {
-        "allowed_mentions": allowed_mentions or {"parse": []},
-    }
-
-    if content:
-        body["content"] = content
-    if embeds:
-        body["embeds"] = list(embeds)
+def send_discord_payload(session, payload):
+    """Only an explicit rate limit is automatically retried after a POST."""
+    target = discord_webhook_url(bool(payload.get("components")))
+    body = {"allowed_mentions": {"parse": []}, **payload}
     if WEBHOOK_USERNAME:
         body["username"] = WEBHOOK_USERNAME
     if WEBHOOK_AVATAR_URL:
         body["avatar_url"] = WEBHOOK_AVATAR_URL
-
-    return body
-
-
-def discord_webhook_url(with_components: bool = False) -> str:
-    """Webhook URL, optionally switched into Components V2 mode.
-
-    Webhooks only accept ``components`` once the ``with_components=true``
-    query flag has been supplied; the toggle is irreversible per webhook.
-    """
-    if not DISCORD_WEBHOOK_URL:
-        return ""
-    if not with_components:
-        return DISCORD_WEBHOOK_URL
-
-    parsed = urlparse(DISCORD_WEBHOOK_URL)
-    query = dict(parse_qsl(parsed.query))
-    query["with_components"] = "true"
-    return parsed._replace(query=urlencode(query)).geturl()
-
-
-def send_discord_payload(
-    session: requests.Session,
-    payload: Mapping[str, Any],
-) -> None:
-    if not DISCORD_WEBHOOK_URL:
-        raise RuntimeError("DISCORD_WEBHOOK_URL is not configured")
-
-    components = payload.get("components")
-    use_cv2 = isinstance(components, list) and bool(components)
-    target_url = discord_webhook_url(with_components=use_cv2)
-
-    body = make_webhook_payload(
-        content=payload.get("content") if isinstance(payload.get("content"), str) else None,
-        embeds=payload.get("embeds") if isinstance(payload.get("embeds"), list) else None,
-        allowed_mentions=(
-            payload.get("allowed_mentions")
-            if isinstance(payload.get("allowed_mentions"), Mapping)
-            else None
-        ),
-    )
-
-    files: list[tuple[str, tuple[str, bytes, str]]] = []
-    if use_cv2:
-        body["components"] = list(components)
-        body["flags"] = payload.get("flags") or DISCORD_COMPONENTS_V2_FLAG
-        attachments = payload.get("attachments")
-        if isinstance(attachments, list):
-            body_attachments: list[dict[str, Any]] = []
-            for index, member in enumerate(attachments):
-                if not isinstance(member, tuple) or len(member) != 3:
-                    continue
-                filename, mime, data = member
-                if not isinstance(filename, str) or not isinstance(data, bytes):
-                    continue
-                body_attachments.append(
-                    {"id": index, "filename": filename, "description": ""}
-                )
-                files.append(
-                    (
-                        f"files[{index}]",
-                        (filename, data, mime or "application/octet-stream"),
-                    )
-                )
-            if body_attachments:
-                body["attachments"] = body_attachments
-
-    post_kwargs: dict[str, Any] = {"timeout": HTTP_TIMEOUT_SECONDS}
-    if files:
-        post_kwargs["data"] = {"payload_json": json.dumps(body)}
-        post_kwargs["files"] = files
-    else:
-        post_kwargs["json"] = body
-
-    last_error: Exception | None = None
-
     for attempt in range(DISCORD_MAX_RETRIES + 1):
         try:
-            response = session.post(target_url, **post_kwargs)
-        except requests.RequestException as exc:
-            last_error = exc
-            if attempt >= DISCORD_MAX_RETRIES:
-                break
-            time.sleep(min(2**attempt, 10))
-            continue
-
-        if response.status_code == 429:
-            if attempt >= DISCORD_MAX_RETRIES:
-                response.raise_for_status()
-
-            retry_after = 1.0
+            response = session.post(target, json=body, timeout=HTTP_TIMEOUT_SECONDS, allow_redirects=False)
+        except requests.RequestException:
+            raise RuntimeError("Discord delivery could not be confirmed; inspect delivery.json and the channel before retrying") from None
+        if response.status_code == 429 and attempt < DISCORD_MAX_RETRIES:
             try:
-                retry_after = float(response.json().get("retry_after", retry_after))
-            except (ValueError, TypeError, requests.JSONDecodeError):
-                header_value = response.headers.get("Retry-After")
-                if header_value:
-                    try:
-                        retry_after = float(header_value)
-                    except ValueError:
-                        pass
-
-            print(f"Discord rate limit hit; retrying after {retry_after:.2f}s")
-            time.sleep(max(retry_after, 0.05))
+                delay = float(response.json()["retry_after"])
+                if not math.isfinite(delay) or not 0 <= delay <= 60:
+                    raise ValueError("Invalid retry delay")
+            except (ValueError, TypeError, KeyError):
+                raise RejectedDelivery("Discord returned an invalid rate-limit response") from None
+            time.sleep(max(delay, 0.05))
             continue
-
-        if response.status_code == 413:
-            raise DiscordFileTooLarge(
-                "Discord rejected the webhook message: file too large"
-            )
-
-        if 500 <= response.status_code < 600:
-            if attempt >= DISCORD_MAX_RETRIES:
-                response.raise_for_status()
-            delay = min(2**attempt, 10)
-            print(f"Discord returned HTTP {response.status_code}; retrying in {delay}s")
-            time.sleep(delay)
-            continue
-
-        response.raise_for_status()
-
-        if response.headers.get("X-RateLimit-Remaining") == "0":
-            reset_after = response.headers.get("X-RateLimit-Reset-After")
-            if reset_after:
-                try:
-                    time.sleep(max(float(reset_after), 0.0))
-                except ValueError:
-                    pass
-
-        return
-
-    raise RuntimeError("Failed to send Discord webhook after retries") from last_error
+        if response.status_code == 400 and payload.get("components"):
+            fallback = link_fallback(payload)
+            if fallback:
+                print("Discord rejected a gallery; preserving its media as links")
+                return fallback
+        if 400 <= response.status_code < 500:
+            raise RejectedDelivery(f"Discord rejected the message (HTTP {response.status_code})")
+        if not 200 <= response.status_code < 300:
+            raise RuntimeError(f"Discord did not confirm delivery (HTTP {response.status_code}); inspect the channel before retrying")
+        try:
+            message_id = response.json()["id"]
+            if not isinstance(message_id, str) or not message_id.isdecimal():
+                raise ValueError("Invalid Discord message ID")
+        except (ValueError, KeyError, TypeError):
+            raise RuntimeError("Discord returned no confirmed message ID; inspect the channel before retrying") from None
+        print(f"Discord confirmed message {message_id}")
+        return {"message_id": message_id}
 
 
-def send_publish_notification(session: requests.Session) -> None:
+def send_publish_notification(session):
     repository = os.environ.get("GITHUB_REPOSITORY")
     sha = os.environ.get("GITHUB_SHA")
-
-    commit_url: str | None = None
-    if repository and sha:
-        commit_url = f"https://github.com/{repository}/commit/{sha}"
-
-    description = "Новая версия успешно опубликована на сервере."
+    commit_url = f"https://github.com/{repository}/commit/{sha}" if repository and sha else None
+    description = "Новая сборка опубликована на CDN и доступна для обновления сервера."
     if sha:
-        short_sha = sha[:7]
-        if commit_url:
-            description += f"\n\n**Версия:** [`{short_sha}`]({commit_url})"
-        else:
-            description += f"\n\n**Версия:** `{short_sha}`"
-
-    embed: dict[str, Any] = {
-        "title": "✅ Сервер обновлён",
-        "description": description,
-        "color": PUBLISH_EMBED_COLOR,
-        "footer": {"text": "Arcane Station • Deploy"},
-    }
+        description += f"\n\n**Версия:** [`{sha[:7]}`]({commit_url})" if commit_url else f"\n\n**Версия:** `{sha[:7]}`"
+    embed = {"title": "✅ Сборка опубликована", "description": description,
+             "color": PUBLISH_EMBED_COLOR, "footer": {"text": "Arcane Station • Deploy"}}
     if commit_url:
         embed["url"] = commit_url
-
-    content = f"<@&{PUBLISH_ROLE_ID}>" if PUBLISH_ROLE_ID else None
-    allowed_mentions: dict[str, Any] = {"parse": []}
+    mentions = {"parse": []}
+    payload = {"embeds": [embed], "allowed_mentions": mentions}
     if PUBLISH_ROLE_ID:
-        allowed_mentions["roles"] = [PUBLISH_ROLE_ID]
-
-    print("Sending publish notification to Discord")
-    send_discord_payload(
-        session,
-        {
-            "content": content,
-            "embeds": [embed],
-            "allowed_mentions": allowed_mentions,
-        },
-    )
+        payload["content"] = f"<@&{PUBLISH_ROLE_ID}>"
+        mentions["roles"] = [PUBLISH_ROLE_ID]
+    send_discord_payload(session, payload)
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])
