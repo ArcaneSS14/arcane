@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import os
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 import re
@@ -226,26 +227,26 @@ class DeliveryState:
         self.save()
 
 
-def artifacts(session, api, repository, run_id):
+def artifacts(session, api, repository, run_id=None, *, name=None):
     result = []
-    page = 1
-    while True:
-        response = session.get(
-            f"{api}/repos/{repository}/actions/runs/{run_id}/artifacts",
-            params={"per_page": 100, "page": page}, timeout=30,
-        )
+    scope = f"runs/{run_id}/" if run_id is not None else ""
+    url = f"{api}/repos/{repository}/actions/{scope}artifacts"
+    params = {"per_page": 100}
+    if name is not None:
+        params["name"] = name
+    while url:
+        response = session.get(url, params=params, timeout=30)
         response.raise_for_status()
-        members = response.json()["artifacts"]
-        result.extend(members)
-        if len(members) < 100:
-            return result
-        page += 1
+        result.extend(response.json()["artifacts"])
+        url = response.links.get("next", {}).get("url")
+        params = None
+    return result
 
 
-def read_artifact(session, artifact, filename):
+@contextmanager
+def open_artifact(session, artifact):
     if artifact.get("expired"):
         raise RuntimeError("The changelog recovery artifact has expired; restore a verified receipt before sending")
-    # Read only the expected member, without extracting paths from the archive.
     with session.get(artifact["archive_download_url"], timeout=30, stream=True) as response:
         response.raise_for_status()
         content = bytearray()
@@ -254,10 +255,18 @@ def read_artifact(session, artifact, filename):
             if len(content) > ARTIFACT_DOWNLOAD_LIMIT:
                 raise RuntimeError("Changelog artifact exceeds the download limit")
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
-        member = archive.getinfo(filename)
-        if member.file_size > ARTIFACT_MEMBER_LIMIT:
-            raise RuntimeError("Changelog artifact exceeds the uncompressed limit")
-        return archive.read(member).decode("utf-8")
+        yield archive
+
+
+def read_artifact(session, artifact, filename, archive=None):
+    if archive is None:
+        with open_artifact(session, artifact) as archive:
+            return read_artifact(session, artifact, filename, archive)
+    # Read only the expected member, without extracting paths from the archive.
+    member = archive.getinfo(filename)
+    if member.file_size > ARTIFACT_MEMBER_LIMIT:
+        raise RuntimeError("Changelog artifact exceeds the uncompressed limit")
+    return archive.read(member).decode("utf-8")
 
 
 def delivery_attempt(session, api, repository, run_id, attempt):
@@ -281,17 +290,40 @@ def delivery_attempt(session, api, repository, run_id, attempt):
         page += 1
 
 
-def restore_receipts(session, api, repository, runs, state, inventory=None):
+def receipt_inventory(session, api, repository, runs, catalog):
+    """List receipt names once per invocation, then join verified producer IDs."""
+    known = {run["id"]: run for run in runs}
+    inventory = {run_id: [] for run_id in known}
+    # The API's name filter is exact, not a prefix. A late rerun of an old run
+    # must still contribute every attempt; artifact age is not a history cutoff.
+    for attempt in range(1, max((run.get("run_attempt", 1) for run in runs), default=0) + 1):
+        name = f"{RECEIPT_PREFIX}{attempt}"
+        if name not in catalog:
+            catalog[name] = artifacts(session, api, repository, name=name)
+        for artifact in catalog[name]:
+            producer = artifact.get("workflow_run") or {}
+            run = known.get(producer.get("id"))
+            if run is None or artifact["name"] != name:
+                continue
+            if any(field in run and producer.get(field) != run[field] for field in ("head_branch", "head_sha")):
+                raise RuntimeError("The changelog receipt does not match its verified producer revision and branch")
+            inventory[run["id"]].append(artifact)
+    return inventory
+
+
+def restore_receipts(session, api, repository, runs, state, inventory=None, catalog=None):
     """Restore the latest prepared receipt by artifact time, never run.updated_at.
 
     A rerun changes its workflow's updated_at, but its earlier artifacts retain
     their original creation times. Preflight failures must not hide a prior state.
     """
     inventory = inventory if inventory is not None else {}
+    catalog = catalog if catalog is not None else {}
+    missing = [run for run in runs if run["id"] not in inventory]
+    if missing:
+        inventory.update(receipt_inventory(session, api, repository, missing, catalog))
     receipts = []
     for run in runs:
-        if run["id"] not in inventory:
-            inventory[run["id"]] = artifacts(session, api, repository, run["id"])
         receipts.extend(a for a in inventory[run["id"]] if a["name"].startswith(RECEIPT_PREFIX))
     for artifact in sorted(receipts, key=lambda a: (a["created_at"], a.get("id", 0)), reverse=True):
         data = json.loads(read_artifact(session, artifact, "delivery.json"))

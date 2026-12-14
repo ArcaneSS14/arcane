@@ -27,7 +27,13 @@ def journal_name(stream: bytes, filename: str) -> str | None:
     name = data.get("Name")
     if name is not None and not isinstance(name, str):
         raise ValueError(f"Invalid changelog name in {filename}")
-    return name if name and name.strip() else PurePosixPath(filename).stem
+    name = name if name and name.strip() else PurePosixPath(filename).stem
+    admin_only = data.get("AdminOnly", False)
+    if name == MAIN_CHANGELOG_NAME and (
+        admin_only is True or isinstance(admin_only, str) and admin_only.strip().lower() == "true"
+    ):
+        raise ValueError(f"The main changelog {filename} must be visible to all players; AdminOnly cannot be true")
+    return name
 
 
 def require_main_journal(journals, expected_member: str) -> None:

@@ -13,8 +13,11 @@ function inlineCodeEndings(body) {
         const runs = [...line.matchAll(/`+/g)];
         for (let j = runs.length - 1; j >= 0; j--) {
             const run = runs[j];
-            endings.set(offset + run.index, lengths.get(run[0].length));
-            lengths.set(run[0].length, offset + run.index + run[0].length);
+            const start = offset + run.index;
+            const escaped = isEscaped(body, start) ? 1 : 0;
+            // Escapes consume one opening backtick; inside code, closing runs remain whole.
+            endings.set(start + escaped, lengths.get(run[0].length - escaped));
+            lengths.set(run[0].length, start + run[0].length);
         }
         if (standalone || /^ {0,3}(?:>|(?:[-+*]|\d+[.)])[ \t]+)/.test(line)) lengths.clear();
     }
@@ -40,9 +43,9 @@ function visibleMarkdown(body) {
     let comment = false;
     let codeEnd = 0;
     let offset = 0;
-    let afterBlank = true;
-    let listIndent = 0;
-    let indentedCode = false;
+    let afterBlock = true;
+    const listIndents = [0];
+    let indentedCode = 0;
     return source.split("\n").map(line => {
         const lineOffset = offset;
         offset += line.length + 1;
@@ -50,21 +53,23 @@ function visibleMarkdown(body) {
         if (fence !== null) {
             if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) {
                 fence = null;
-                afterBlank = true;
+                afterBlock = true;
             }
             return "";
         }
         if (!comment) {
             const indentation = columnWidth(/^[ \t]*/.exec(line)[0]);
             if (indentedCode) {
-                if (!line.trim() || indentation >= 4) return "";
-                indentedCode = false;
+                if (!line.trim() || indentation >= indentedCode) return "";
+                indentedCode = 0;
             }
-            if (listIndent && indentation < listIndent &&
-                (afterBlank || /^ {0,3}(?:#{1,6}(?:[ \t]+|$)|>|(?:[-+*]|\d+[.)])[ \t]+)/.test(line))) listIndent = 0;
-            // An indented continuation still belongs to its list item, even after a blank line.
-            if (afterBlank && indentation >= 4 && !listIndent) {
-                indentedCode = true;
+            if (line.trim() && (afterBlock || /^[ \t]*(?:#{1,6}(?:[ \t]+|$)|>|(?:[-+*]|\d+[.)])[ \t]+)/.test(line))) {
+                while (indentation < listIndents.at(-1)) listIndents.pop();
+            }
+            // Code needs four columns beyond the current item; shallower continuations stay visible.
+            const codeIndent = listIndents.at(-1) + 4;
+            if (afterBlock && indentation >= codeIndent) {
+                indentedCode = codeIndent;
                 return "";
             }
         }
@@ -94,21 +99,21 @@ function visibleMarkdown(body) {
                     break;
                 }
                 visible += line.slice(cursor, token.index);
-                cursor = token.index + token[0].length;
                 const start = lineOffset + token.index;
                 const escaped = isEscaped(source, start);
+                cursor = token.index + (escaped ? 1 : token[0].length);
                 if (token[0] === "<!--" && !escaped) {
                     comment = true;
                 } else {
-                    visible += token[0];
+                    visible += escaped ? token[0][0] : token[0];
                     const end = codeEndings.get(start);
                     if (end !== undefined && !escaped) codeEnd = end;
                 }
             }
         }
-        const item = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+/.exec(visible);
-        if (item && !listIndent) listIndent = columnWidth(item[0]);
-        afterBlank = !visible.trim();
+        const item = /^([ \t]*)(?:[-+*]|\d{1,9}[.)])[ \t]+/.exec(visible);
+        if (item && columnWidth(item[1]) < listIndents.at(-1) + 4) listIndents.push(columnWidth(item[0]));
+        afterBlock = !visible.trim() || /^ {0,3}#{1,6}(?:[ \t]+|$)/.test(visible);
         return visible;
     }).join("\n");
 }
@@ -118,10 +123,11 @@ function withoutInlineCode(body) {
     const visible = [];
     let cursor = 0;
     for (const run of body.matchAll(/`+/g)) {
-        if (run.index < cursor || isEscaped(body, run.index)) continue;
-        const end = endings.get(run.index);
+        if (run.index < cursor) continue;
+        const start = run.index + (isEscaped(body, run.index) ? 1 : 0);
+        const end = endings.get(start);
         if (end === undefined) continue;
-        visible.push(body.slice(cursor, run.index), body.slice(run.index, end).replace(/[^\n]/g, " "));
+        visible.push(body.slice(cursor, start), body.slice(start, end).replace(/[^\n]/g, " "));
         cursor = end;
     }
     visible.push(body.slice(cursor));

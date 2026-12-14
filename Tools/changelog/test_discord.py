@@ -16,13 +16,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 with patch.dict(os.environ, {}, clear=True):
     publisher = importlib.import_module("actions_changelogs_since_last_run")
 from changelog.discord import render_entry, text_length, link_fallback, escape_text
-from changelog.delivery import DeliveryState, RejectedDelivery
+from changelog.delivery import DeliveryState, RejectedDelivery, read_artifact as read_delivery_artifact
 from changelog import delivery
+from Tools.tests.offline_http import setUpModule
 
 
 def response(status=200, data=None, links=None):
     result = Mock(status_code=status, links=links or {})
     result.json.return_value = data if data is not None else {"id": "123"}
+    return result
+
+
+def archive_response(members):
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        for filename, contents in members.items():
+            archive.writestr(filename, contents)
+    result = MagicMock(status_code=200)
+    result.__enter__.return_value = result
+    result.iter_content.return_value = [stream.getvalue()]
     return result
 
 
@@ -195,22 +207,15 @@ class DiscordChangelogTest(unittest.TestCase):
 
 
     def test_artifact_reads_only_the_expected_snapshot(self):
-        stream = io.BytesIO()
-        with zipfile.ZipFile(stream, "w") as archive:
-            archive.writestr("ArcaneChangelog.yml", "Entries: []")
-            archive.writestr("../unexpected.txt", "never extracted")
-        downloaded = MagicMock(status_code=200)
-        downloaded.__enter__.return_value = downloaded
-        downloaded.iter_content.return_value = [stream.getvalue()]
         session = Mock()
-        session.get.return_value = downloaded
+        session.get.return_value = archive_response({"ArcaneChangelog.yml": "Entries: []", "../unexpected.txt": "never extracted"})
         self.assertEqual(delivery.read_artifact(session, {"archive_download_url": "https://api.github.com/archive"}, "ArcaneChangelog.yml"), "Entries: []")
 
 
 
     def test_preflight_failure_preserves_the_previous_attempts_confirmations(self):
         run = {"id": 5, "run_attempt": 2, "status": "completed"}
-        saved = [{"name": f"changelog-delivery-{i}", "created_at": f"2026-11-0{i}"} for i in (1, 2)]
+        saved = [{"name": f"changelog-delivery-{i}", "created_at": f"2026-11-0{i}", "workflow_run": {"id": 5}} for i in (1, 2)]
         with tempfile.TemporaryDirectory() as directory, \
              patch.object(delivery, "artifacts", return_value=saved), \
              patch.object(delivery, "read_artifact", side_effect=['{"prepared": false}', '{"prepared": true, "confirmed": ["old"]}']):
@@ -224,7 +229,7 @@ class DiscordChangelogTest(unittest.TestCase):
     def test_restored_operator_resolution_does_not_resurrect_an_old_uncertain_send(self):
         runs = [{"id": i, "run_attempt": 1, "status": "completed", "updated_at": f"2026-11-0{i}"} for i in (1, 2)]
         with tempfile.TemporaryDirectory() as directory, \
-             patch.object(delivery, "artifacts", side_effect=lambda s, a, r, run: [{"name": "changelog-delivery-1", "created_at": f"2026-11-0{run}", "run": run}]), \
+             patch.object(delivery, "artifacts", return_value=[{"name": "changelog-delivery-1", "created_at": run["updated_at"], "run": run["id"], "workflow_run": {"id": run["id"]}} for run in runs]), \
              patch.object(delivery, "read_artifact", side_effect=lambda s, a, f: json.dumps({
                  "prepared": True, "confirmed": ["delivered"], "pending": ["uncertain"] if a["run"] == 1 else []})):
             state = DeliveryState(Path(directory) / "state.json")
@@ -236,7 +241,7 @@ class DiscordChangelogTest(unittest.TestCase):
         runs = [{"id": 2, "run_attempt": 1, "status": "completed", "updated_at": "2026-11-04T12:00:00Z"},
                 {"id": 1, "run_attempt": 2, "status": "in_progress", "updated_at": "2026-11-04T13:00:00Z"}]
         with tempfile.TemporaryDirectory() as directory, \
-             patch.object(delivery, "artifacts", side_effect=lambda s, a, r, run: [{"name": "changelog-delivery-1", "created_at": f"2026-11-0{run}T09:00:00Z", "run": run}]), \
+             patch.object(delivery, "artifacts", return_value=[{"name": "changelog-delivery-1", "created_at": f"2026-11-0{run['id']}T09:00:00Z", "run": run["id"], "workflow_run": {"id": run["id"]}} for run in runs]), \
              patch.object(delivery, "read_artifact", side_effect=lambda s, a, f: json.dumps({
                  "prepared": True, "confirmed": ["X"] if a["run"] == 2 else [], "pending": ["Y"] if a["run"] == 2 else ["X"]})):
             state = DeliveryState(Path(directory) / "state.json")
@@ -287,6 +292,68 @@ def snapshot(run, stream):
             "attempt": run["run_attempt"], "completed_at": run["updated_at"]}
 
 
+class ArtifactCatalogTest(unittest.TestCase):
+    def test_many_runs_use_paginated_catalog_instead_of_one_request_per_run(self):
+        runs = [history_run(number, 1) for number in range(1, 501)]
+        saved = [{"id": run["id"], "name": "changelog-delivery-1", "created_at": run["updated_at"],
+                  "workflow_run": {field: run[field] for field in ("id", "head_branch", "head_sha")},
+                  "archive_download_url": f"https://api.github.com/artifacts/{run['id']}/zip"} for run in runs]
+        url = "https://api.github.com/repos/ArcaneSS14/arcane/actions/artifacts"
+        pages = [response(data={"artifacts": saved[offset:offset + 100]}, links=(
+            {"next": {"url": f"{url}?name=changelog-delivery-1&page={offset // 100 + 2}"}} if offset < 400 else {}))
+            for offset in range(0, 500, 100)]
+        session = Mock()
+        session.get.side_effect = [*pages, archive_response({"delivery.json": json.dumps({
+            "prepared": True, "snapshot": snapshot(runs[-1], journal(entry()))})})]
+        with tempfile.TemporaryDirectory() as directory:
+            state = DeliveryState(Path(directory) / "state.json")
+            delivery.restore_receipts(session, "https://api.github.com", "ArcaneSS14/arcane", runs, state)
+        self.assertEqual(state.snapshot["run_id"], "500")
+        self.assertEqual(session.get.call_count, 6)  # Five catalog pages and one receipt ZIP.
+        self.assertEqual(session.get.call_args_list[0].kwargs["params"], {"per_page": 100, "name": "changelog-delivery-1"})
+        self.assertTrue(all("/actions/artifacts" in call.args[0] for call in session.get.call_args_list[:5]))
+        self.assertEqual(session.get.call_args_list[-1].args[0], saved[-1]["archive_download_url"])
+
+    def test_catalog_reuses_exact_names_and_keeps_late_reruns_on_their_own_branch(self):
+        old = history_run(1, 1, run_attempt=2, head_branch="release", updated_at="2026-11-04T10:10:00Z")
+        new = history_run(2, 2)
+        other_workflow = history_run(3, 3, workflow_url="other-workflow")
+        saved = [{"id": run["id"] * 10 + attempt, "name": f"changelog-delivery-{attempt}",
+                  "expired": attempt == 2, "created_at": f"2026-11-0{attempt}T10:10:00Z",
+                  "workflow_run": {field: run[field] for field in ("id", "head_branch", "head_sha")}}
+                 for run, attempt in ((old, 1), (new, 1), (old, 2), (other_workflow, 1))]
+        with patch.object(delivery, "artifacts", side_effect=lambda *args, name: [item for item in saved if item["name"] == name]) as listing:
+            catalog = {}
+            own = delivery.receipt_inventory(Mock(), "https://api.github.com", "ArcaneSS14/arcane", [new], catalog)
+            foreign = delivery.receipt_inventory(Mock(), "https://api.github.com", "ArcaneSS14/arcane", [old], catalog)
+        self.assertEqual([item["id"] for item in own[2]], [21])
+        self.assertEqual([item["id"] for item in foreign[1]], [11, 12])
+        self.assertTrue(foreign[1][-1]["expired"])
+        self.assertEqual([call.kwargs["name"] for call in listing.call_args_list], ["changelog-delivery-1", "changelog-delivery-2"])
+
+    def test_catalog_rejects_mismatched_metadata_for_a_known_producer(self):
+        run = history_run(1, 1)
+        for field in ("head_branch", "head_sha"):
+            with self.subTest(field=field):
+                producer = {key: run[key] for key in ("id", "head_branch", "head_sha")}
+                producer[field] = "different"
+                session = Mock()
+                session.get.return_value = response(data={"artifacts": [{"name": "changelog-delivery-1", "workflow_run": producer}]})
+                with self.assertRaisesRegex(RuntimeError, "verified producer"):
+                    delivery.receipt_inventory(session, "https://api.github.com", "ArcaneSS14/arcane", [run], {})
+
+    def test_failed_catalog_page_does_not_restore_partial_history(self):
+        session = Mock()
+        session.get.side_effect = [response(data={"artifacts": []}, links={"next": {"url": "https://api.github.com/page2"}}),
+                                   RuntimeError("catalog page unavailable")]
+        with tempfile.TemporaryDirectory() as directory:
+            state = DeliveryState(Path(directory) / "state.json")
+            with self.assertRaisesRegex(RuntimeError, "catalog page unavailable"):
+                delivery.restore_receipts(session, "https://api.github.com", "ArcaneSS14/arcane", [history_run(1, 1)], state)
+            self.assertIsNone(state.snapshot)
+            self.assertFalse(state.prepared)
+
+
 class DeliveryHistoryTest(unittest.TestCase):
     """Exercise the transition from old Git journals to durable delivery state."""
 
@@ -309,16 +376,26 @@ class DeliveryHistoryTest(unittest.TestCase):
         self.api = MagicMock()
         self.api.__enter__.return_value = self.api
         self.api.get.return_value = response(data={"status": "ahead"})
+
+        def saved_artifacts(session, api, repository, run_id=None, *, name=None):
+            if run_id is not None:
+                saved = self.inventory.get(int(run_id), [])
+            else:
+                saved = [{**artifact, "workflow_run": {field: self.known_runs[key][field] for field in ("id", "head_branch", "head_sha")}}
+                         for key, values in self.inventory.items() for artifact in values]
+            return [artifact for artifact in saved if name is None or artifact["name"] == name]
+
         patchers = [
             patch.dict(os.environ, {"GITHUB_REPOSITORY": "ArcaneSS14/arcane", "GITHUB_RUN_ID": "99",
                 "GITHUB_SHA": self.current["head_sha"], "GITHUB_TOKEN": "mock", "CHANGELOG_DELIVERY_STATE": str(self.filename)}, clear=True),
             patch.object(publisher, "github_session", return_value=self.api),
             patch.object(publisher, "get_current_run", side_effect=lambda s, r, i: self.known_runs[int(i)]),
             patch.object(publisher, "get_past_runs", side_effect=lambda s, r: iter(self.runs)),
-            patch.object(delivery, "artifacts", side_effect=lambda s, a, r, i: self.inventory.get(int(i), [])),
+            patch.object(delivery, "artifacts", side_effect=saved_artifacts),
             patch.object(delivery, "read_artifact", side_effect=lambda s, a, f: json.dumps(self.receipts[a["id"]])),
             patch.object(publisher, "producer_protocol", side_effect=lambda s, r, run: self.protocols.get(run["id"], {"receipts": False, "snapshot": False, "generated": False})),
             patch.object(publisher, "delivery_attempt", side_effect=lambda s, a, r, i, attempt: self.steps.get((i, attempt))),
+            patch.object(publisher, "artifacts", side_effect=saved_artifacts),
             patch.object(publisher, "get_last_changelog_by_sha", side_effect=lambda s, sha, r: self.documents[sha]),
         ]
         self.mocks = [patcher.start() for patcher in patchers]
@@ -340,7 +417,8 @@ class DeliveryHistoryTest(unittest.TestCase):
         attempt = run["run_attempt"] if attempt is None else attempt
         artifact_id = run["id"] * 10 + attempt
         self.inventory.setdefault(run["id"], []).append({"id": artifact_id,
-            "name": f"changelog-delivery-{attempt}", "created_at": created or run["updated_at"]})
+            "name": f"changelog-delivery-{attempt}", "created_at": created or run["updated_at"],
+            "archive_download_url": f"https://api.github.com/artifacts/{artifact_id}/zip"})
         self.receipts[artifact_id] = data
 
     def test_existing_350_legacy_entries_are_not_replayed_during_migration(self):
@@ -521,7 +599,7 @@ class PublicationProtocolTest(unittest.TestCase):
             hash_path = Path(directory) / "client-sha256.txt"
             session = MagicMock()
             session.__enter__.return_value = session
-            with patch("publish_multi_request.get_public_client_hash", return_value="A" * 64), patch.dict(os.environ, {"GITHUB_REPOSITORY": "ArcaneSS14/arcane", "GITHUB_RUN_ID": "99", "CHANGELOG_PUBLISHED_RUN_ID": "1", "CHANGELOG_CLIENT_HASH_FILE": str(hash_path)}, clear=True), patch.object(publisher, "CHANGELOG_FILE", str(path)), patch.object(publisher, "github_session", return_value=session), patch.object(publisher, "get_current_run", side_effect=lambda s, r, i: current if i == "99" else selected), patch.object(publisher, "artifacts", return_value=[{"name": "published-changelog"}]) as list_artifacts, patch.object(publisher, "read_artifact", side_effect=lambda s, a, f: exact if f == "ArcaneChangelog.yml" else "A" * 64 + "\n"), patch.object(publisher, "get_last_changelog_by_sha") as git:
+            with patch("publish_multi_request.get_public_client_hash", return_value="A" * 64), patch.dict(os.environ, {"GITHUB_REPOSITORY": "ArcaneSS14/arcane", "GITHUB_RUN_ID": "99", "CHANGELOG_PUBLISHED_RUN_ID": "1", "CHANGELOG_CLIENT_HASH_FILE": str(hash_path)}, clear=True), patch.object(publisher, "CHANGELOG_FILE", str(path)), patch.object(publisher, "github_session", return_value=session), patch.object(publisher, "get_current_run", side_effect=lambda s, r, i: current if i == "99" else selected), patch.object(publisher, "artifacts", return_value=[{"name": "published-changelog"}]) as list_artifacts, patch.object(publisher, "open_artifact"), patch.object(publisher, "read_artifact", side_effect=lambda s, a, f, archive=None: exact if f == "ArcaneChangelog.yml" else "A" * 64 + "\n"), patch.object(publisher, "get_last_changelog_by_sha") as git:
                 publisher.main(["--restore-published-snapshot"])
                 self.assertEqual(path.read_text(encoding="utf-8"), exact)
                 self.assertEqual(hash_path.read_text(encoding="utf-8"), "a" * 64 + "\n")
@@ -537,7 +615,7 @@ class PublicationProtocolTest(unittest.TestCase):
     def test_malformed_snapshot_hash_is_rejected_before_writing_files(self):
         current = history_run(99, 20)
         selected = history_run(1, 1, head_sha=current["head_sha"])
-        with tempfile.TemporaryDirectory() as directory, patch("publish_multi_request.get_public_client_hash", return_value="A" * 64), patch.dict(os.environ, {"GITHUB_REPOSITORY": "ArcaneSS14/arcane", "GITHUB_RUN_ID": "99", "CHANGELOG_PUBLISHED_RUN_ID": "1", "CHANGELOG_CLIENT_HASH_FILE": str(Path(directory) / "hash")}, clear=True), patch.object(publisher, "CHANGELOG_FILE", str(Path(directory) / "journal")), patch.object(publisher, "github_session", return_value=MagicMock()), patch.object(publisher, "get_current_run", side_effect=[current, selected]), patch.object(publisher, "artifacts", return_value=[{"name": "published-changelog"}]), patch.object(publisher, "read_artifact", return_value="not a hash"):
+        with tempfile.TemporaryDirectory() as directory, patch("publish_multi_request.get_public_client_hash", return_value="A" * 64), patch.dict(os.environ, {"GITHUB_REPOSITORY": "ArcaneSS14/arcane", "GITHUB_RUN_ID": "99", "CHANGELOG_PUBLISHED_RUN_ID": "1", "CHANGELOG_CLIENT_HASH_FILE": str(Path(directory) / "hash")}, clear=True), patch.object(publisher, "CHANGELOG_FILE", str(Path(directory) / "journal")), patch.object(publisher, "github_session", return_value=MagicMock()), patch.object(publisher, "get_current_run", side_effect=[current, selected]), patch.object(publisher, "artifacts", return_value=[{"name": "published-changelog"}]), patch.object(publisher, "open_artifact"), patch.object(publisher, "read_artifact", return_value="not a hash"):
             with self.assertRaisesRegex(RuntimeError, "SHA256"):
                 publisher.restore_published_snapshot()
             self.assertEqual(list(Path(directory).iterdir()), [])
@@ -552,6 +630,7 @@ class PublicationProtocolTest(unittest.TestCase):
              patch.object(publisher, "github_session", return_value=MagicMock()), \
              patch.object(publisher, "get_current_run", side_effect=[current, selected]), \
              patch.object(publisher, "artifacts", return_value=[{"name": "published-changelog"}]), \
+             patch.object(publisher, "open_artifact"), \
              patch.object(publisher, "read_artifact", return_value="B" * 64):
             with self.assertRaisesRegex(RuntimeError, "No available.*matches"):
                 publisher.main(["--restore-published-snapshot"])
@@ -634,9 +713,10 @@ class MissingReceiptCheckpointTest(unittest.TestCase):
             patch.object(publisher, "CHANGELOG_FILE", str(self.path)),
             patch.object(publisher, "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/test-token"),
             patch.object(publisher.requests, "Session", return_value=self.session),
-            patch.object(publisher, "read_artifact", side_effect=lambda s, a, f: {
+            patch.object(publisher, "read_artifact", side_effect=lambda s, a, f, archive=None: {
                 "client-sha256.txt": "A" * 64, "ArcaneChangelog.yml": self.exact}[f]),
             patch("publish_multi_request.get_public_client_hash", return_value="A" * 64),
+            patch.object(publisher, "open_artifact"),
         ]
         self.checkpoint_mocks = [patcher.start() for patcher in patchers]
         for patcher in reversed(patchers):
@@ -755,7 +835,7 @@ class MissingReceiptCheckpointTest(unittest.TestCase):
         with self.checkpoint_env(artifact_id=999), self.assertRaisesRegex(ValueError, "artifact.*selected run"):
             publisher.main()
         self.checkpoint_mocks[3].assert_not_called()
-        self.checkpoint_mocks[3].side_effect = lambda s, a, f: "B" * 64 if f == "client-sha256.txt" else self.exact
+        self.checkpoint_mocks[3].side_effect = lambda s, a, f, archive=None: "B" * 64 if f == "client-sha256.txt" else self.exact
         with self.checkpoint_env(), self.assertRaisesRegex(RuntimeError, "No available.*matches"):
             publisher.main()
         self.session.post.assert_not_called()
@@ -797,9 +877,11 @@ class MissingReceiptCheckpointTest(unittest.TestCase):
 
     def test_expired_latest_receipt_cannot_be_skipped_by_an_all_assertion(self):
         self.inventory[2].append({"id": 21, "name": "changelog-delivery-1", "created_at": self.lost["updated_at"], "expired": True})
-        with self.checkpoint_env(), patch.object(delivery, "read_artifact", side_effect=RuntimeError("recovery artifact has expired")):
+        with self.checkpoint_env(), patch.object(delivery, "read_artifact", wraps=read_delivery_artifact) as load:
             with self.assertRaisesRegex(RuntimeError, "expired"):
                 publisher.main()
+        self.assertEqual(load.call_args.args[1]["id"], 21)
+        self.api.get.assert_not_called()
         self.checkpoint_mocks[3].assert_not_called()
         self.session.post.assert_not_called()
 
@@ -927,23 +1009,26 @@ class ExpiredRecoveryTest(unittest.TestCase):
         self.known_runs[2] = new
         exact = journal(entry())
         self.add_receipt(new, {"prepared": True, "snapshot": snapshot(new, exact)})
-        with patch.dict(os.environ, {"CHANGELOG_BASE_RUN_ID": "2"}):
+        self.api.get.side_effect = lambda url, **kwargs: (
+            archive_response({"delivery.json": json.dumps(self.receipts[21])}) if url.endswith("/21/zip")
+            else response(data={"status": "ahead"}))
+        with patch.dict(os.environ, {"CHANGELOG_BASE_RUN_ID": "2"}), \
+             patch.object(delivery, "read_artifact", wraps=read_delivery_artifact) as load:
             self.assertEqual(publisher.get_last_changelog(DeliveryState(self.filename)), exact)
-        self.assertTrue(all(call.args[1]["id"] != 11 for call in self.mocks[5].call_args_list))
+        self.assertTrue(load.called)
+        self.assertTrue(all(call.args[1]["id"] == 21 for call in load.call_args_list))
+        self.assertTrue(any(call.args[0].endswith("/21/zip") for call in self.api.get.call_args_list))
 
     def test_newer_unknown_receipt_still_blocks_an_older_override(self):
         old = self.add_run(history_run(1, 1))
         self.add_receipt(old, {"prepared": True, "snapshot": snapshot(old, journal(entry()))})
         newer = self.add_run(history_run(2, 2, conclusion="failure"))
         self.inventory[newer["id"]] = [{"id": 21, "name": "changelog-delivery-1", "created_at": newer["updated_at"], "expired": True}]
-        def read(session, artifact, filename):
-            if artifact["id"] == 21:
-                raise RuntimeError("recovery artifact has expired")
-            return json.dumps(self.receipts[artifact["id"]])
-        with patch.dict(os.environ, {"CHANGELOG_BASE_RUN_ID": "1"}), patch.object(delivery, "read_artifact", side_effect=read) as load:
+        with patch.dict(os.environ, {"CHANGELOG_BASE_RUN_ID": "1"}), patch.object(delivery, "read_artifact", wraps=read_delivery_artifact) as load:
             with self.assertRaisesRegex(RuntimeError, "expired"):
                 publisher.get_last_changelog(DeliveryState(self.filename))
         self.assertEqual(load.call_args_list[0].args[1]["id"], 21)
+        self.api.get.assert_not_called()
 
 
 class DeliveryRegressionTest(unittest.TestCase):
@@ -964,30 +1049,99 @@ class DeliveryRegressionTest(unittest.TestCase):
         self.assertEqual([e["id"] for e in current["Entries"]], [1, 2, 3])
 
     def test_duplicate_snapshot_names_are_selected_by_cdn_hash_instead_of_age(self):
-        saved = [{"id": 2}, {"id": 1}, {"id": 3, "expired": True}]
+        saved = [{"id": number, "archive_download_url": f"https://api.github.com/artifacts/{number}/zip"} for number in (2, 1, 3)]
+        saved[-1]["expired"] = True
         exact = journal(entry()) + "# packaged on the CDN\n"
-        wrong = journal(entry(changes=[{"type": "Add", "message": "Unpublished rerun"}]))
         values = {1: {"client-sha256.txt": "A" * 64, "ArcaneChangelog.yml": exact},
-                  2: {"client-sha256.txt": "B" * 64, "ArcaneChangelog.yml": wrong}}
-        with patch.object(publisher, "read_artifact", side_effect=lambda s, a, f: values[a["id"]][f]):
-            self.assertEqual(publisher.matching_published_snapshot(Mock(), saved, "a" * 64), exact)
-            with self.assertRaisesRegex(RuntimeError, "No available.*matches"):
-                publisher.matching_published_snapshot(Mock(), saved, "c" * 64)
+                  2: {"client-sha256.txt": "B" * 64}}
+        session = Mock()
+        session.get.side_effect = lambda url, **kwargs: archive_response(values[int(url.split("/")[-2])])
+        self.assertEqual(publisher.matching_published_snapshot(session, saved, "a" * 64), exact)
+        self.assertEqual(session.get.call_count, 2)
+        self.assertEqual([call.args[0] for call in session.get.call_args_list], [artifact["archive_download_url"] for artifact in saved[:2]])
+        with self.assertRaisesRegex(RuntimeError, "No available.*matches"):
+            publisher.matching_published_snapshot(session, saved, "c" * 64)
 
     def test_same_client_hash_requires_identical_journal_bytes(self):
         values = {1: {"client-sha256.txt": "A" * 64, "ArcaneChangelog.yml": journal(entry())},
                   2: {"client-sha256.txt": "a" * 64, "ArcaneChangelog.yml": journal(entry())}}
-        with patch.object(publisher, "read_artifact", side_effect=lambda s, a, f: values[a["id"]][f]):
-            self.assertEqual(publisher.matching_published_snapshot(Mock(), [{"id": 1}, {"id": 2}], "a" * 64), journal(entry()))
-            values[2]["ArcaneChangelog.yml"] += "# different packaged journal\n"
-            with self.assertRaisesRegex(RuntimeError, "same client hash.*different journals"):
-                publisher.matching_published_snapshot(Mock(), [{"id": 1}, {"id": 2}], "a" * 64)
+        saved = [{"id": number, "archive_download_url": f"https://api.github.com/artifacts/{number}/zip"} for number in values]
+        session = Mock()
+        session.get.side_effect = lambda url, **kwargs: archive_response(values[int(url.split("/")[-2])])
+        self.assertEqual(publisher.matching_published_snapshot(session, saved, "a" * 64), journal(entry()))
+        values[2]["ArcaneChangelog.yml"] += "# different packaged journal\n"
+        with self.assertRaisesRegex(RuntimeError, "same client hash.*different journals"):
+            publisher.matching_published_snapshot(session, saved, "a" * 64)
 
 
 class CrossBranchRecoveryTest(unittest.TestCase):
     setUp = DeliveryHistoryTest.setUp
     add_run = DeliveryHistoryTest.add_run
     add_receipt = DeliveryHistoryTest.add_receipt
+
+    def test_foreign_receipt_cannot_hide_a_lost_attempt_of_the_bootstrapped_branch(self):
+        self.current["head_branch"] = "release"
+        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
+        base = self.add_run(history_run(1, 1))
+        lost = self.add_run(history_run(2, 2, head_branch="release", conclusion="failure"))
+        later = self.add_run(history_run(3, 3))
+        self.protocols[2] = {"receipts": True, "snapshot": True, "generated": True}
+        self.add_receipt(base, {"prepared": True, "snapshot": snapshot(base, journal(entry()))})
+        self.add_receipt(later, {"prepared": True, "snapshot": snapshot(later, journal(entry()))})
+        exact = journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43"))
+        path = self.directory / "ArcaneChangelog.yml"
+        path.write_text(exact, encoding="utf-8")
+        with patch.dict(os.environ, {"CHANGELOG_BASE_RUN_ID": "1"}), \
+             patch.object(publisher, "CHANGELOG_FILE", str(path)), \
+             patch.object(publisher, "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/test-token"), \
+             patch.object(publisher.requests, "Session") as discord:
+            for updated in ("2026-11-02T10:10:00Z", "2026-11-04T10:10:00Z"):
+                lost["updated_at"] = updated
+                with self.subTest(updated=updated), self.assertRaisesRegex(RuntimeError, "Run 2 attempt 1.*no receipt"):
+                    publisher.main(["--preflight"])
+                self.assertFalse(json.loads(self.filename.read_text(encoding="utf-8"))["prepared"])
+            publisher.delivery_attempt.assert_any_call(self.api, publisher.GITHUB_API_URL, "ArcaneSS14/arcane", 2, 1)
+
+            self.steps[2, 1]["started_at"] = "2026-11-02T10:00:00Z"
+            self.inventory[2] = [{"id": 201, "name": "published-changelog", "created_at": "2026-11-02T09:30:00Z",
+                                  "archive_download_url": "https://api.github.com/artifacts/201/zip"}]
+            self.api.get.side_effect = lambda url, **kwargs: (
+                archive_response({"client-sha256.txt": "a" * 64, "ArcaneChangelog.yml": exact}) if url.endswith("/201/zip")
+                else response(data={"status": "ahead"}))
+            checkpoint = [{"run_id": "2", "attempt": 1, "artifact_id": 201, "outcome": "all"}]
+            with patch.dict(os.environ, {"CHANGELOG_RECOVERY_CHECKPOINTS": json.dumps(checkpoint)}), \
+                 patch("publish_multi_request.get_public_client_hash", return_value="a" * 64):
+                publisher.main(["--preflight"])
+            self.assertEqual(json.loads(self.filename.read_text(encoding="utf-8"))["snapshot"]["changelog"], exact)
+            discord.assert_not_called()
+
+    def assert_repeated_base_ancestry(self, branch):
+        self.current["head_branch"] = branch
+        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
+        base = self.add_run(history_run(1, 1))
+        exact = journal(entry())
+        self.add_receipt(base, {"prepared": True, "snapshot": snapshot(base, exact)})
+        with patch.dict(os.environ, {"CHANGELOG_BASE_RUN_ID": "1"}):
+            original = DeliveryState(self.filename)
+            publisher.get_last_changelog(original)
+            prior = self.add_run(history_run(2, 2, head_branch=branch))
+            self.add_receipt(prior, {"prepared": True, "snapshot": snapshot(prior, exact), "accepted_base": original.accepted_base})
+            self.inventory[1][0]["expired"] = True
+            self.current["head_sha"] = "f" * 40
+            self.api.get.return_value = response(data={"status": "diverged"})
+            self.mocks[5].reset_mock()
+            with self.assertRaisesRegex(ValueError, "ancestor"):
+                publisher.get_last_changelog(DeliveryState(self.filename))
+            self.assertIn(f"{base['head_sha']}...{self.current['head_sha']}", self.api.get.call_args.args[0])
+            self.api.get.return_value = response(data={"status": "ahead"})
+            self.assertEqual(publisher.get_last_changelog(DeliveryState(self.filename)), exact)
+        self.assertTrue(all(call.args[1]["id"] == 21 for call in self.mocks[5].call_args_list))
+
+    def test_repeated_foreign_base_rechecks_ancestry_without_reading_its_expired_receipt(self):
+        self.assert_repeated_base_ancestry("release")
+
+    def test_repeated_same_branch_base_rechecks_ancestry_without_reading_its_expired_receipt(self):
+        self.assert_repeated_base_ancestry("master")
 
     def assert_repeated_base_input(self, branch):
         self.current["head_branch"] = branch

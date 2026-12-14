@@ -40,23 +40,22 @@ def main():
     parser.add_argument("--fork-id", default="arcane")
     parser.add_argument("--version", default=os.environ.get("GITHUB_SHA"))
     parser.add_argument("--verify-only", action="store_true", help="Check the public CDN without uploading anything.")
-    parser.add_argument("--client-sha256-file", help="For verification only: SHA256 saved with the packaged changelog.")
+    parser.add_argument("--client-sha256-file", help="Use the SHA256 saved with the packaged changelog instead of hashing the local client again.")
     parser.add_argument("--server-platform", action="append", default=[], help="For verification only: require this server RID (repeatable).")
     args = parser.parse_args()
     if not args.version:
         parser.error("--version or GITHUB_SHA is required")
-    if args.client_sha256_file and not args.verify_only:
-        parser.error("--client-sha256-file requires --verify-only")
     if args.server_platform and not args.verify_only:
         parser.error("--server-platform requires --verify-only")
 
+    expected_hash = None
+    if args.client_sha256_file:
+        with open(args.client_sha256_file, encoding="utf-8") as file:
+            expected_hash = file.read().strip()
+        if not re.fullmatch(r"[0-9A-Fa-f]{64}", expected_hash):
+            parser.error("The saved client SHA256 is invalid")
+
     if args.verify_only:
-        expected_hash = None
-        if args.client_sha256_file:
-            with open(args.client_sha256_file, encoding="utf-8") as file:
-                expected_hash = file.read().strip()
-            if not re.fullmatch(r"[0-9A-Fa-f]{64}", expected_hash):
-                parser.error("The saved client SHA256 is invalid")
         verify_publication(
             args.fork_id, args.version, expected_client_hash=expected_hash,
             expected_server_platforms=args.server_platform,
@@ -77,6 +76,7 @@ def main():
 
     verify_publication(
         args.fork_id, args.version, os.path.join(RELEASE_DIR, "SS14.Client.zip"),
+        expected_client_hash=expected_hash,
         expected_server_platforms=server_platforms,
     )
     print("SUCCESS! Public CDN downloads verified.")
@@ -130,7 +130,7 @@ def verify_publication(
 ) -> None:
     client_hash = require_sha256(expected_client_hash, "The selected client package") if expected_client_hash is not None else None
     server_platforms = set(expected_server_platforms)
-    if client_path is not None:
+    if client_path is not None and client_hash is None:
         with open(client_path, "rb") as file:
             digest = hashlib.sha256()
             for chunk in iter(lambda: file.read(1024 * 1024), b""):
@@ -141,17 +141,31 @@ def verify_publication(
     # Use a separate session so the upload token never reaches public download URLs.
     with requests.Session() as session:
         session.headers.update({"Cache-Control": "no-cache"})
+        verified_downloads = {}
         for attempt in range(VERIFY_ATTEMPTS):
             try:
                 manifest = read_public_manifest(session, fork_id)
                 builds = manifest.get("builds") if isinstance(manifest, dict) else None
                 build = builds.get(version) if isinstance(builds, dict) else None
                 if not isinstance(build, dict):
+                    verified_downloads.clear()
                     raise ValueError(f"Version {version} is not available in the public manifest")
                 client = build.get("client")
                 servers = build.get("server")
                 if not isinstance(client, dict) or not isinstance(servers, dict) or not servers:
+                    verified_downloads.clear()
                     raise ValueError("The public manifest must contain client and server downloads")
+
+                downloads = {"client": client, **{f"server {platform}": server for platform, server in servers.items()}}
+                identities = {
+                    label: (artifact.get("url"), artifact.get("sha256"), "size" in artifact, artifact.get("size"))
+                    for label, artifact in downloads.items() if isinstance(artifact, dict)
+                }
+                # Retry only failed downloads while their manifest identity is unchanged.
+                verified_downloads = {
+                    label: identity for label, identity in verified_downloads.items()
+                    if identities.get(label) == identity
+                }
                 public_client_hash = require_sha256(client.get("sha256"), "The public client download")
                 if client_hash is not None and public_client_hash != client_hash:
                     raise ValueError("The public client hash does not match the selected package")
@@ -159,10 +173,12 @@ def verify_publication(
                 if missing_platforms:
                     raise ValueError(f"The public manifest is missing server platforms: {', '.join(sorted(missing_platforms))}")
 
-                verify_download(session, client, "client")
-                for platform, server in servers.items():
+                for label, artifact in downloads.items():
+                    if label in verified_downloads:
+                        continue
                     # The CDN injects build.json, so server hashes differ from local packages.
-                    verify_download(session, server, f"server {platform}")
+                    verify_download(session, artifact, label)
+                    verified_downloads[label] = identities[label]
                 print(f"Public CDN verified: {fork_id}/{version}, client and {len(servers)} server package(s)")
                 return
             except (requests.RequestException, ValueError) as error:

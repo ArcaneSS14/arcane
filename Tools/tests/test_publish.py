@@ -11,7 +11,9 @@ import unittest
 from unittest.mock import MagicMock, patch
 import zipfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from Tools.tests.offline_http import setUpModule
 import publish_multi_request as publish
 from changelog import snapshot
 
@@ -122,11 +124,79 @@ class PublicCdnTests(unittest.TestCase):
                     publish.time.sleep.reset_mock()
                     self.session.get.side_effect = [
                         response(data), *([response()] if label == "server" else []),
-                        response(manifest()), response(), response(body=SERVER_ZIP),
+                        response(manifest()), *([response()] if label == "client" else []), response(body=SERVER_ZIP),
                     ]
                     publish.verify_publication("arcane", VERSION, expected_client_hash=hashlib.sha256(CLIENT_ZIP).hexdigest())
                     publish.time.sleep.assert_called_once_with(publish.VERIFY_DELAY_SECONDS)
-                    self.assertEqual(self.session.get.call_count, 5 if label == "server" else 4)
+                    self.assertEqual(self.session.get.call_count, 4)
+
+    def test_late_download_failure_retries_only_the_unverified_package(self):
+        self.session.get.side_effect = [
+            response(manifest()), response(), response(body=SERVER_ZIP[:-1] + b"!"),
+            response(manifest()), response(body=SERVER_ZIP),
+        ]
+        publish.verify_publication("arcane", VERSION)
+        self.assertEqual([call.args[0] for call in self.session.get.call_args_list], [
+            f"{PUBLIC_CDN}fork/arcane/manifest", f"{PUBLIC_CDN}client.zip", f"{PUBLIC_CDN}server.zip",
+            f"{PUBLIC_CDN}fork/arcane/manifest", f"{PUBLIC_CDN}server.zip",
+        ])
+
+    def test_changed_download_identity_is_verified_again(self):
+        changed_body = CLIENT_ZIP + b" updated"
+        cases = [
+            ("url", f"{PUBLIC_CDN}other-client.zip", CLIENT_ZIP, None),
+            ("sha256", hashlib.sha256(changed_body).hexdigest(), changed_body, None),
+            ("size", len(CLIENT_ZIP), CLIENT_ZIP, None),
+            ("size", None, CLIENT_ZIP, "size"),
+        ]
+        for field, value, body, error in cases:
+            with self.subTest(field=field, value=value):
+                changed = manifest()
+                changed["builds"][VERSION]["client"][field] = value
+                self.session.get.reset_mock()
+                self.session.get.side_effect = [
+                    response(manifest()), response(), response(body=SERVER_ZIP[:-1] + b"!"),
+                    response(changed), response(body=body), response(body=SERVER_ZIP),
+                ]
+                if error:
+                    with self.assertRaisesRegex(RuntimeError, error):
+                        publish.verify_publication("arcane", VERSION)
+                else:
+                    publish.verify_publication("arcane", VERSION)
+                client_urls = [
+                    call.args[0] for call in self.session.get.call_args_list if call.args[0].endswith("client.zip")
+                ]
+                self.assertEqual(client_urls, [f"{PUBLIC_CDN}client.zip", changed["builds"][VERSION]["client"]["url"]])
+
+    def test_changed_server_platform_cannot_reuse_another_platforms_verification(self):
+        previous = manifest()
+        servers = previous["builds"][VERSION]["server"]
+        servers["win-x64"] = {**servers["linux-x64"], "url": f"{PUBLIC_CDN}server-win.zip"}
+        changed = manifest()
+        changed["builds"][VERSION]["server"] = {"osx-x64": servers["linux-x64"], "win-x64": servers["win-x64"]}
+        self.session.get.side_effect = [
+            response(previous), response(), response(body=SERVER_ZIP), response(body=SERVER_ZIP[:-1] + b"!"),
+            response(changed), response(body=SERVER_ZIP), response(body=SERVER_ZIP),
+        ]
+        publish.verify_publication("arcane", VERSION)
+        urls = [call.args[0] for call in self.session.get.call_args_list]
+        self.assertEqual(urls.count(f"{PUBLIC_CDN}client.zip"), 1)
+        self.assertEqual(urls.count(f"{PUBLIC_CDN}server.zip"), 2)
+        self.assertEqual(urls.count(f"{PUBLIC_CDN}server-win.zip"), 2)
+
+    def test_manifest_change_discards_the_old_verification_even_if_the_new_download_fails(self):
+        changed = manifest()
+        changed["builds"][VERSION]["client"]["url"] = f"{PUBLIC_CDN}other-client.zip"
+        self.session.get.side_effect = [
+            response(manifest()), response(), response(body=SERVER_ZIP[:-1] + b"!"),
+            response(changed), response(body=CLIENT_ZIP[:-1] + b"!"),
+            response(manifest()), response(), response(body=SERVER_ZIP),
+        ]
+        with patch.object(publish, "VERIFY_ATTEMPTS", 3):
+            publish.verify_publication("arcane", VERSION)
+        urls = [call.args[0] for call in self.session.get.call_args_list]
+        self.assertEqual(urls.count(f"{PUBLIC_CDN}client.zip"), 2)
+        self.assertEqual(urls.count(f"{PUBLIC_CDN}other-client.zip"), 1)
 
     def test_public_manifest_redirect_is_not_accepted(self):
         self.session.get.return_value = response(manifest(), status=302)
@@ -285,6 +355,56 @@ class PublicCdnTests(unittest.TestCase):
                 upload.assert_not_called()
                 self.session.post.assert_not_called()
 
+    def test_publishing_uses_the_saved_hash_without_rehashing_and_keeps_upload_credentials_separate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            release = root / "release"
+            release.mkdir()
+            client = release / "SS14.Client.zip"
+            client.write_bytes(CLIENT_ZIP)
+            (release / "SS14.Server_linux-x64.zip").write_bytes(SERVER_ZIP)
+            saved_hash = root / "client-sha256.txt"
+            saved_hash.write_text(hashlib.sha256(CLIENT_ZIP).hexdigest() + "\n")
+            upload = MagicMock()
+            upload.__enter__.return_value = upload
+            self.session.get.side_effect = [response(manifest()), response(), response(body=SERVER_ZIP)]
+            with patch.object(publish, "RELEASE_DIR", str(release)), patch.object(publish, "get_engine_version", return_value="297.0.1"), patch.dict(os.environ, {"PUBLISH_TOKEN": "test"}, clear=True), patch.object(sys, "argv", [
+                "publish_multi_request.py", "--version", VERSION, "--client-sha256-file", str(saved_hash),
+            ]), patch.object(publish.requests, "Session", side_effect=[upload, self.session]), patch("builtins.open", wraps=open) as opened:
+                publish.main()
+            self.assertEqual([call.args for call in opened.call_args_list if Path(call.args[0]) == client], [(str(client), "rb")])
+            self.assertEqual(upload.post.call_count, 4)
+            upload.headers.update.assert_called_once_with({"Authorization": "Bearer test"})
+            self.session.headers.update.assert_called_once_with({"Cache-Control": "no-cache"})
+            self.session.post.assert_not_called()
+
+    def test_saved_client_hash_is_not_replaced_by_the_local_package_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            client = Path(directory) / "client.zip"
+            client.write_bytes(CLIENT_ZIP)
+            self.session.get.return_value = response(manifest())
+            with self.assertRaisesRegex(RuntimeError, "client hash"):
+                publish.verify_publication("arcane", VERSION, str(client), expected_client_hash="A" * 64)
+            self.assertTrue(all(call.args[0].endswith("/manifest") for call in self.session.get.call_args_list))
+
+    def test_invalid_saved_hash_fails_before_upload_or_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            saved_hash = Path(directory) / "client-sha256.txt"
+            for verify_only in (False, True):
+                for value in ("", "g" * 64, "a" * 63, "a" * 64 + "\n" + "b" * 64):
+                    with self.subTest(verify_only=verify_only, value=value):
+                        saved_hash.write_text(value)
+                        with patch.object(sys, "argv", [
+                            "publish_multi_request.py", "--version", VERSION, "--client-sha256-file", str(saved_hash),
+                            *(["--verify-only"] if verify_only else []),
+                        ]), patch.object(sys, "stderr") as stderr:
+                            with self.assertRaises(SystemExit) as error:
+                                publish.main()
+                        self.assertEqual(error.exception.code, 2)
+                        self.assertIn("The saved client SHA256 is invalid", "".join(call.args[0] for call in stderr.write.call_args_list))
+            self.session.get.assert_not_called()
+            self.session.post.assert_not_called()
+
     def test_explicit_fork_id_controls_all_upload_routes(self):
         with patch.object(publish, "get_engine_version", return_value="297.0.1"):
             publish.publish(self.session, "testing", VERSION, [])
@@ -380,6 +500,38 @@ class PackagedSnapshotTests(unittest.TestCase):
         (self.journal_dir / "ArcaneChangelog.yml").write_bytes(self.JOURNAL)
         with self.assertRaisesRegex(ValueError, "Exactly one main changelog"):
             snapshot.main(["--file", str(source), "--validate-only"])
+
+    def test_admin_only_main_journal_is_rejected_before_packaging(self):
+        for filename, header in (("ArcaneChangelog.yml", b"Name: Arcane\n"), ("Arcane.yml", b"")):
+            for admin_only in (b"true", b'" true "'):
+                with self.subTest(filename=filename, admin_only=admin_only):
+                    source = self.journal_dir / filename
+                    source.write_bytes(header + b"AdminOnly: " + admin_only + b"\nEntries: []\n")
+                    with self.assertRaisesRegex(ValueError, "visible to all players"):
+                        snapshot.main(["--file", str(source), "--validate-only"])
+                    self.assertFalse(self.output.exists())
+                    source.unlink()
+
+    def test_admin_only_main_journal_in_the_package_is_rejected(self):
+        source = self.journal_dir / "ArcaneChangelog.yml"
+        source.write_bytes(self.JOURNAL)
+        self.write_package({"Changelog/ArcaneChangelog.yml": b"Name: Arcane\nAdminOnly: true\nEntries: []\n"})
+        with self.assertRaisesRegex(ValueError, "visible to all players"):
+            self.save_snapshot(source)
+        self.assertFalse(self.output.exists())
+
+    def test_other_admin_journals_and_explicitly_public_main_journal_remain_supported(self):
+        source = self.journal_dir / "ArcaneChangelog.yml"
+        admin = b"Name: Admin\nAdminOnly: true\nEntries: []\n"
+        (self.journal_dir / "Admin.yml").write_bytes(admin)
+        for value in (b"false", b'"false"'):
+            with self.subTest(admin_only=value):
+                stream = b"Name: Arcane\nAdminOnly: " + value + b"\nEntries: []\n"
+                source.write_bytes(stream)
+                snapshot.main(["--file", str(source), "--validate-only"])
+                self.write_package({"Changelog/ArcaneChangelog.yml": stream, "Changelog/Admin.yml": admin})
+                self.save_snapshot(source)
+                self.assertEqual((self.output / "ArcaneChangelog.yml").read_bytes(), stream)
 
     def test_missing_changed_or_duplicate_packaged_journal_cannot_be_saved(self):
         source = self.journal_dir / "ArcaneChangelog.yml"

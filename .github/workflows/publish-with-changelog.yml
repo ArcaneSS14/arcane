@@ -84,7 +84,7 @@ jobs:
       - name: Install changelog dependencies
         if: ${{ !inputs.reuse_published_version }}
         working-directory: Tools/changelog
-        run: npm install --ignore-scripts --no-package-lock
+        run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
 
       - name: Reconcile changelog for this build
         if: ${{ !inputs.reuse_published_version }}
@@ -92,6 +92,7 @@ jobs:
         run: node changelog.js --reconcile --snapshot "$GITHUB_SHA"
 
       - name: Validate client changelog
+        if: ${{ !inputs.reuse_published_version }}
         run: python3 -m Tools.changelog.snapshot --file "$CHANGELOG_FILE" --validate-only
 
       - name: Check changelog delivery baseline
@@ -148,7 +149,7 @@ jobs:
 
       - name: Publish version
         if: ${{ !inputs.reuse_published_version }}
-        run: Tools/publish_multi_request.py
+        run: Tools/publish_multi_request.py --client-sha256-file "$RUNNER_TEMP/published-changelog/client-sha256.txt"
         env:
           PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
 

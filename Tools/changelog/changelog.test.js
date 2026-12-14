@@ -6,10 +6,14 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { test } = require("node:test");
+const { test, mock } = require("node:test");
 const yaml = require("js-yaml");
 const { main, getChanges, parsePullRequest, readChangelog, github, collectPullRequests } = require("./changelog");
 const { getMedia } = require("./media");
+
+mock.method(globalThis, "fetch", () => {
+    throw new Error("Unexpected network request; inject a test request instead");
+});
 
 const repository = "ArcaneSS14/arcane";
 const boundary = "2026-11-29T04:10:25Z";
@@ -140,6 +144,10 @@ test("literal comment delimiters preserve complete CL messages and following ent
         ["Show ``<!-- ` example -->`` as text.", "Show ``<!-- ` example -->`` as text."],
         ["Show `begin\n  literal <!--` as text.", "Show `begin\nliteral <!--` as text."],
         ["Show \\<!-- as text.", "Show \\<!-- as text."],
+        ["Show \\``<!--` as text.", "Show \\``<!--` as text."],
+        ["Show \\```<!-- ` example -->`` as text.", "Show \\```<!-- ` example -->`` as text."],
+        ["Show \\``<!--\\` as text.", "Show \\``<!--\\` as text."],
+        ["Show \\\\`<!--` as text.", "Show \\\\`<!--` as text."],
     ];
     for (const [message, expected] of examples) {
         const body = "<!-- ` --> <!-- Hidden ` -->\n:cl: Author\n- fix: " + message
@@ -153,9 +161,14 @@ test("literal comment delimiters preserve complete CL messages and following ent
 });
 
 test("indented code cannot hide a real CL or consume its backticks; list continuations are preserved", () => {
-    for (const indentation of ["    ", "\t"]) {
+    for (const [prefix, indentation] of [
+        ["", "    "], ["", "\t"],
+        ["# Notes\n", "    "], ["   ### Notes\n", "\t"],
+        ["- Notes\n\n", "      "], ["10. Notes\n\n", "        "],
+        ["- Notes\n  - Nested\n\n", "        "],
+    ]) {
         for (const example of ["<!--", "`unclosed example", "`paired example`", ":cl: Example"]) {
-            const body = indentation + example + "\n" + indentation + "more code\n"
+            const body = prefix + indentation + example + "\n" + indentation + "more code\n"
                 + ":cl: Author\n- fix: Handle `x`.";
             const entry = parsePullRequest(pr(1, { body }), repository);
             assert.equal(entry.author, "Author");
@@ -167,6 +180,36 @@ test("indented code cannot hide a real CL or consume its backticks; list continu
         { type: "Fix", message: "First line.\nContinued `<!--` text." },
         { type: "Add", message: "Second feature." },
     ]);
+    for (const prefix of ["- Notes\n\n    ", "10. Notes\n\n      ", "- Notes\n  - Nested\n\n      "]) {
+        const hidden = prefix + "<!--\n\n:cl: Hidden\n- add: Hidden entry.\n-->";
+        assert.equal(parsePullRequest(pr(1, { body: hidden }), repository), null);
+    }
+});
+
+test("escaped backticks and contextual code survive journal reconciliation and replay", async context => {
+    const f = fixture(context);
+    const pulls = [
+        pr(1, { body: ":cl: Author\n- fix: Show \\``<!--`.\n- add: Second." }),
+        pr(2, { body: "- Notes\n\n      <!--\n\n:cl: Author\n- add: Feature." }),
+        pr(3, { body: "# Notes\n    <!--\n\n:cl: Author\n- add: Feature." }),
+    ];
+    const request = async () => ok(pulls);
+    const first = await main({ ...f.options, request });
+    assert.equal(first.added, 3);
+    assert.deepEqual(first.invalid, []);
+    assert.deepEqual(first.skipped, []);
+    const entries = readChangelog(f.file).Entries;
+    assert.deepEqual(entries.map(entry => entry.changes), [
+        [{ type: "Fix", message: "Show \\``<!--`." }, { type: "Add", message: "Second." }],
+        [{ type: "Add", message: "Feature." }],
+        [{ type: "Add", message: "Feature." }],
+    ]);
+    assert.deepEqual(entries.map(entry => entry.prNumber), [1, 2, 3]);
+    const saved = fs.readFileSync(f.file, "utf8");
+    const second = await main({ ...f.options, request });
+    assert.equal(second.added, 0);
+    assert.equal(second.writes, 0);
+    assert.equal(fs.readFileSync(f.file, "utf8"), saved);
 });
 
 test("unmatched backticks do not hide a CL in another Markdown block", () => {
@@ -205,6 +248,7 @@ test("media ignores hidden and code examples, deduplicates links and respects se
         fence, "https://example.org/fenced.png", fence,
         "Example: " + tick + "https://example.org/inline.png" + tick,
         "Example: " + tick.repeat(2) + "https://example.org/inline2.png with " + tick + " inside" + tick.repeat(2),
+        "Example: \\``https://example.org/escaped-inline.png`",
         "Multiline: " + tick + "example\nhttps://example.org/inline3.png" + tick,
         "    https://example.org/indented.png",
         "\thttps://example.org/tab-indented.png",
