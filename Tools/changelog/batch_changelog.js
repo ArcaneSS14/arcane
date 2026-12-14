@@ -1,186 +1,66 @@
-const fs = require("fs");
-const yaml = require("js-yaml");
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 const axios = require("axios");
-const { getMedia } = require("./media");
+const { appendPullRequests, changelogPath, readChangelog, writeChangelog } = require("./changelog");
 
-if (process.env.GITHUB_TOKEN) axios.defaults.headers.common["Authorization"] = `Bearer ${process.env.GITHUB_TOKEN}`;
+function getStartDate(data, configuredStart) {
+    if (configuredStart) {
+        const start = Date.parse(configuredStart);
+        if (!Number.isFinite(start)) throw new Error("START_DATE must be an ISO date or timestamp");
+        return new Date(start);
+    }
 
-const START_DATE = process.env.START_DATE || "2026-03-05T03:34:31Z";
+    const times = data.Entries.map(entry => Date.parse(entry.time));
+    if (times.some(time => !Number.isFinite(time))) throw new Error("Invalid changelog entry time");
+    return new Date(Math.max(0, ...times));
+}
 
-const HeaderRegex = /^\s*(?::cl:|🆑) *([a-z0-9_\- ,]+)?\s+/im;
-const EntryRegex = /^ *[*-]? *(add|remove|tweak|fix): *([^\n\r]+)\r?$/img;
-const CommentRegex = /<!--.*?-->/gs;
+async function getMergedPRs(repository, branch, since, client = axios) {
+    const prs = [];
+    for (let page = 1; ; page++) {
+        const response = await client.get(`https://api.github.com/repos/${repository}/pulls`, {
+            params: { state: "closed", base: branch, sort: "updated", direction: "desc", per_page: 100, page },
+            timeout: 30000,
+        });
+        if (!Array.isArray(response.data)) throw new Error("Invalid pull request list from GitHub");
+        for (const pr of response.data) {
+            if (pr.merged_at && Date.parse(pr.merged_at) >= since.getTime()) prs.push(pr);
+        }
+
+        // updated_at cannot precede merged_at. Older pages cannot contain a merge
+        // in this interval; unlike Search, this endpoint has no 1000-result cap.
+        const last = response.data.at(-1);
+        if (response.data.length < 100 || Date.parse(last.updated_at) < since.getTime()) return prs;
+    }
+}
 
 async function main() {
-    if (!process.env.GITHUB_REPOSITORY) {
-        console.error("GITHUB_REPOSITORY env var is required (e.g. owner/repo)");
-        process.exit(1);
-    }
-    if (!process.env.CHANGELOG_DIR) {
-        console.error("CHANGELOG_DIR env var is required");
-        process.exit(1);
-    }
-    if (!process.env.GITHUB_TOKEN) {
-        console.warn("No GITHUB_TOKEN set — unauthenticated requests are limited to 60/hour and will likely fail");
-    }
+    const repository = process.env.GITHUB_REPOSITORY;
+    if (!repository) throw new Error("GITHUB_REPOSITORY is required");
+    const branch = process.env.CHANGELOG_BRANCH || "master";
+    const filePath = changelogPath();
+    const data = readChangelog(filePath);
+    const since = getStartDate(data, process.env.START_DATE);
+    console.log(`Looking for merged PRs in ${repository}:${branch} since ${since.toISOString()}`);
 
-    const repo = process.env.GITHUB_REPOSITORY;
-    console.log(`Looking for merged PRs in ${repo} from ${START_DATE} through now`);
-
-    const prNumbers = await getMergedPRNumbers(repo, START_DATE);
-    console.log(`Search returned ${prNumbers.length} merged PRs`);
-    if (prNumbers.length === 0) {
-        console.log("Nothing to do");
+    // Finish all reads before changing the file so an API failure cannot consume
+    // part of the backlog and advance the next run's starting timestamp past it.
+    const prs = await getMergedPRs(repository, branch, since);
+    const entries = appendPullRequests(data, prs, repository, branch);
+    if (!entries.length) {
+        console.log("No missing changelog entries found");
         return;
     }
 
-    const prs = [];
-    for (const number of prNumbers) {
-        try {
-            const response = await axios.get(`https://api.github.com/repos/${repo}/pulls/${number}`);
-            prs.push(response.data);
-        } catch (err) {
-            console.log(`Failed to fetch PR #${number}: ${err.message}`);
-        }
-    }
-
-    prs.sort((a, b) => new Date(a.merged_at) - new Date(b.merged_at));
-
-    let nextId = getHighestCLNumber() + 1;
-    const newEntries = [];
-    for (const pr of prs) {
-        const entry = buildEntry(pr, nextId);
-        if (entry) {
-            newEntries.push(entry);
-            nextId++;
-        }
-    }
-    console.log(`Built ${newEntries.length} changelog entries from ${prs.length} PRs`);
-
-    writeChangelog(newEntries);
-    console.log(`Done. Appended ${newEntries.length} entries to ${process.env.CHANGELOG_DIR}`);
+    writeChangelog(filePath, data);
+    console.log(`Appended ${entries.length} entries to ${filePath}`);
 }
 
-async function getMergedPRNumbers(repo, startDate) {
-    const numbers = [];
-    const perPage = 100;
-    let page = 1;
+module.exports = { getStartDate, getMergedPRs };
 
-    while (true) {
-        const q = `repo:${repo} is:pr is:merged merged:>=${startDate}`;
-        const url = `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&sort=created&order=asc&per_page=${perPage}&page=${page}`;
-        const response = await axios.get(url);
-        const items = (response.data && response.data.items) || [];
-        for (const item of items) {
-            numbers.push(item.number);
-        }
-        if (items.length < perPage) break;
-        page++;
-        if (page > 10) {
-            console.warn("Hit the search API's 1000-result cap; some PRs may be missing. Narrow START_DATE.");
-            break;
-        }
-    }
-
-    return numbers;
+if (require.main === module) {
+    main().catch((err) => {
+        console.error("Fatal error:", err.message || err);
+        process.exitCode = 1;
+    });
 }
-
-function buildEntry(pr, id) {
-    const { merged_at, body, user, number, html_url } = pr;
-
-    if (!body) {
-        console.log(`PR #${number}: empty body, skipping`);
-        return null;
-    }
-
-    const commentlessBody = body.replace(CommentRegex, '');
-
-    const headerMatch = HeaderRegex.exec(commentlessBody);
-    if (!headerMatch) {
-        console.log(`PR #${number}: no :cl: header, skipping`);
-        return null;
-    }
-
-    let author = headerMatch[1];
-    if (!author) author = user.login;
-
-    const changes = getChanges(commentlessBody);
-    if (!changes || changes.length === 0) {
-        console.log(`PR #${number}: header present but no entries, skipping`);
-        return null;
-    }
-
-    if (!merged_at) {
-        console.log(`PR #${number}: not merged, skipping`);
-        return null;
-    }
-
-    const time = merged_at.replace("z", ".0000000+00:00").replace("Z", ".0000000+00:00");
-
-    const entry = {
-        author: author,
-        changes: changes,
-        id: id,
-        time: time,
-        url: html_url,
-    };
-
-    const media = getMedia(body);
-    if (media.length) entry.media = media;
-    return entry;
-}
-
-function getChanges(body) {
-    const entries = [];
-    for (const match of body.matchAll(EntryRegex)) {
-        let type;
-        switch (match[1].toLowerCase()) {
-            case "add":    type = "Add"; break;
-            case "remove": type = "Remove"; break;
-            case "tweak":  type = "Tweak"; break;
-            case "fix":    type = "Fix"; break;
-            default: break;
-        }
-        if (type) {
-            entries.push({ type: type, message: match[2] });
-        }
-    }
-    return entries;
-}
-
-function getHighestCLNumber() {
-    const path = `../../${process.env.CHANGELOG_DIR}`;
-    if (!fs.existsSync(path)) return 0;
-
-    const file = fs.readFileSync(path, "utf8");
-    const data = yaml.load(file);
-    const entries = data && data.Entries ? Array.from(data.Entries) : [];
-    const clNumbers = entries.map((entry) => entry.id);
-    return Math.max(...clNumbers, 0);
-}
-
-function writeChangelog(newEntries) {
-    const path = `../../${process.env.CHANGELOG_DIR}`;
-    let data = { Entries: [] };
-
-    if (fs.existsSync(path)) {
-        const file = fs.readFileSync(path, "utf8");
-        data = yaml.load(file) || { Entries: [] };
-        if (!data.Entries) data.Entries = [];
-    }
-
-    for (const entry of newEntries) {
-        data.Entries.push(entry);
-    }
-
-    fs.writeFileSync(
-        path,
-        "Name: Arcane\nOrder: -2\nEntries:\n" +
-            yaml.dump(data.Entries, { indent: 2 }).replace(/^---/, "")
-    );
-}
-
-main().catch((err) => {
-    console.error("Fatal error:", err.message || err);
-    process.exit(1);
-});

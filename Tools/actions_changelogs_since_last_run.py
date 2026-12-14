@@ -111,8 +111,7 @@ _used_media_names: set[str] = set()
 
 def main() -> None:
     if not DISCORD_WEBHOOK_URL:
-        print("No Discord webhook URL found; skipping Discord send")
-        return
+        raise RuntimeError("DISCORD_WEBHOOK_URL is empty; configure CHANGELOG_DISCORD_WEBHOOK before publishing")
 
     if "--publish-notification" in sys.argv:
         with requests.Session() as session:
@@ -410,7 +409,7 @@ def get_most_recent_workflow(
 
     past_runs: list[dict[str, Any]] = []
     for workflow_url in workflow_urls:
-        response = get_past_runs(sess, workflow_url, workflow_run["created_at"])
+        response = get_past_runs(sess, workflow_url, workflow_run["created_at"], workflow_run["head_branch"])
         past_runs.extend(
             run
             for run in response.get("workflow_runs", [])
@@ -419,8 +418,6 @@ def get_most_recent_workflow(
         )
 
     return max(past_runs, key=lambda run: run.get("created_at", ""), default=None)
-
-    raise RuntimeError("Could not find a previous successful publish run")
 
 
 def get_current_run(
@@ -435,13 +432,14 @@ def get_current_run(
 
 
 def get_past_runs(
-    sess: requests.Session, workflow_url: str, current_run_created_at: str
+    sess: requests.Session, workflow_url: str, current_run_created_at: str, branch: str
 ) -> dict[str, Any]:
     """Get successful workflow runs that happened before the current run."""
     params = {
         "status": "success",
         "created": f"<={current_run_created_at}",
         "per_page": 100,
+        "branch": branch,
     }
     response = sess.get(
         f"{workflow_url}/runs",
@@ -851,19 +849,15 @@ def make_webhook_payload(
 
 
 def discord_webhook_url(with_components: bool = False) -> str:
-    """Webhook URL, optionally switched into Components V2 mode.
-
-    Webhooks only accept ``components`` once the ``with_components=true``
-    query flag has been supplied; the toggle is irreversible per webhook.
-    """
+    """Request a saved message response and enable components for this request."""
     if not DISCORD_WEBHOOK_URL:
         return ""
-    if not with_components:
-        return DISCORD_WEBHOOK_URL
 
     parsed = urlparse(DISCORD_WEBHOOK_URL)
     query = dict(parse_qsl(parsed.query))
-    query["with_components"] = "true"
+    query["wait"] = "true"
+    if with_components:
+        query["with_components"] = "true"
     return parsed._replace(query=urlencode(query)).geturl()
 
 
@@ -966,6 +960,14 @@ def send_discord_payload(
 
         response.raise_for_status()
 
+        try:
+            message = response.json()
+        except ValueError as error:
+            raise RuntimeError("Discord did not confirm a saved webhook message") from error
+        if not isinstance(message, dict) or not message.get("id"):
+            raise RuntimeError("Discord did not return a saved webhook message ID")
+        print(f"Discord confirmed message {message['id']}")
+
         if response.headers.get("X-RateLimit-Remaining") == "0":
             reset_after = response.headers.get("X-RateLimit-Reset-After")
             if reset_after:
@@ -987,7 +989,7 @@ def send_publish_notification(session: requests.Session) -> None:
     if repository and sha:
         commit_url = f"https://github.com/{repository}/commit/{sha}"
 
-    description = "Новая версия успешно опубликована на сервере."
+    description = "Новая сборка опубликована на CDN и доступна для обновления сервера."
     if sha:
         short_sha = sha[:7]
         if commit_url:
@@ -996,7 +998,7 @@ def send_publish_notification(session: requests.Session) -> None:
             description += f"\n\n**Версия:** `{short_sha}`"
 
     embed: dict[str, Any] = {
-        "title": "✅ Сервер обновлён",
+        "title": "✅ Сборка опубликована",
         "description": description,
         "color": PUBLISH_EMBED_COLOR,
         "footer": {"text": "Arcane Station • Deploy"},

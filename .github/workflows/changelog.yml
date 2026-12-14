@@ -2,28 +2,40 @@
 # From https://github.com/DeltaV-Station/Delta-v/
 name: PR Changelogs
 on:
-  pull_request_target:
-    types: [closed]
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: "Recover missing entries since this ISO date (empty: last recorded changelog)"
+        required: false
+        type: string
+
+concurrency:
+  group: changelog-${{ github.repository }}-${{ vars.CHANGELOG_BRANCH || github.event.repository.default_branch }}
+  cancel-in-progress: false
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
   CHANGELOG_DIR: ${{ vars.CHANGELOG_DIR || 'Resources/Changelog/ArcaneChangelog.yml' }}
-  PR_NUMBER: ${{ github.event.number }}
+  CHANGELOG_BRANCH: ${{ vars.CHANGELOG_BRANCH || github.event.repository.default_branch }}
+  START_DATE: ${{ inputs.start_date }}
 
 jobs:
   changelog:
     runs-on: ubuntu-latest
-    if: github.event.pull_request.merged == true
+    if: github.ref_name == github.event.repository.default_branch
 
     permissions:
       contents: write
+      pull-requests: read
 
     steps:
       - name: Checkout Master
         uses: actions/checkout@v4
         with:
           token: ${{ github.token }}
-          ref: ${{ vars.CHANGELOG_BRANCH || github.event.repository.default_branch }}
+          ref: ${{ env.CHANGELOG_BRANCH }}
 
       - name: Setup Git
         shell: bash
@@ -47,12 +59,11 @@ jobs:
       - name: Generate Changelog
         working-directory: Tools/changelog
         shell: bash
-        run: node changelog.js
+        run: node batch_changelog.js
 
       - name: Commit Changelog
         shell: bash
         env:
-          CHANGELOG_BRANCH: ${{ vars.CHANGELOG_BRANCH || github.event.repository.default_branch }}
           CHANGELOG_MESSAGE: ${{ vars.CHANGELOG_MESSAGE || 'Automatic changelog update' }}
         run: |
           git add -- "${CHANGELOG_DIR}"
@@ -62,5 +73,5 @@ jobs:
             exit 0
           fi
 
-          git commit -m "${CHANGELOG_MESSAGE} (#${PR_NUMBER})"
+          git commit -m "${CHANGELOG_MESSAGE}"
           git push origin "HEAD:${CHANGELOG_BRANCH}"

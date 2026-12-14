@@ -4,10 +4,15 @@ name: Publish With Changelog
 
 on:
   workflow_dispatch:
+    inputs:
+      reuse_published_version:
+        description: "Verify this commit already on CDN and retry Discord without uploading"
+        type: boolean
+        default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: publish-arcane
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -18,6 +23,7 @@ jobs:
 
     env:
       ROBUST_CDN_URL: http://127.0.0.1:8080/
+      ROBUST_CDN_PUBLIC_URL: https://cdn.arcane-station.ru/
       NO_PROXY: 127.0.0.1,localhost
 
     steps:
@@ -26,6 +32,7 @@ jobs:
       run: exit 1
 
     - name: Check .NET Installation
+      if: ${{ !inputs.reuse_published_version }}
       id: check-dotnet
       run: |
         if dotnet --info > /dev/null 2>&1; then
@@ -39,33 +46,42 @@ jobs:
         submodules: 'recursive'
 
     - name: Setup .NET Core
-      if: env.skip == 'false'
+      if: ${{ !inputs.reuse_published_version && env.skip == 'false' }}
       uses: actions/setup-dotnet@v3.2.0
       with:
         dotnet-version: 10.0.x
 
     - name: Get Engine Tag
+      if: ${{ !inputs.reuse_published_version }}
       run: |
         cd RobustToolbox
         git fetch --depth=1
 
     - name: Install dependencies
+      if: ${{ !inputs.reuse_published_version }}
       run: dotnet restore
 
     - name: Build Packaging
+      if: ${{ !inputs.reuse_published_version }}
       run: dotnet build Content.Packaging --configuration Release --no-restore /m
 
     - name: Package server
+      if: ${{ !inputs.reuse_published_version }}
       run: dotnet run --project Content.Packaging server --platform linux-x64
 
     - name: Package client
+      if: ${{ !inputs.reuse_published_version }}
       run: dotnet run --project Content.Packaging client --no-wipe-release
 
     - name: Publish version
+      if: ${{ !inputs.reuse_published_version }}
       run: Tools/publish_multi_request.py
       env:
         PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
-        GITHUB_REPOSITORY: ${{ vars.GITHUB_REPOSITORY }}
+
+    - name: Verify already published version
+      if: ${{ inputs.reuse_published_version }}
+      run: Tools/publish_multi_request.py --verify-only
 
     - name: Publish changelog (Discord)
       id: publish-changelog
@@ -75,7 +91,7 @@ jobs:
         GITHUB_TOKEN: ${{ github.token }}
         DISCORD_WEBHOOK_URL: ${{ secrets.CHANGELOG_DISCORD_WEBHOOK }}
         CHANGELOG_FILE: ${{ vars.CHANGELOG_DIR }}
-        CHANGELOG_PUBLISH_WORKFLOWS: publish.yml,publish-with-changelog.yml
+        CHANGELOG_PUBLISH_WORKFLOWS: publish-with-changelog.yml
         # Run #2 published successfully, but its changelog step failed.
         CHANGELOG_IGNORED_RUNS: "31336400112"
 
