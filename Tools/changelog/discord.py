@@ -74,7 +74,7 @@ def media_urls(entry):
 def render_entry(entry):
     url = safe_url(entry.get("url"))
     pr = re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+/pull/(\d+)/?", url or "")
-    title = "История Arcane" if entry.get("historical") else "Изменения Arcane"
+    title = "Изменения Arcane"
     heading = f"## {title} · [PR #{pr[1]}]({url})" if pr else "## " + title
     author = escape_text(entry.get("author") or "Неизвестный автор")
     long_author = text_length(author) > 240
@@ -96,8 +96,6 @@ def render_entry(entry):
         if kind in grouped:
             label = TYPES.get(kind, ("📝 Прочее", ACCENT))[0]
             sections.append(f"### {label}\n" + "\n".join(grouped[kind]))
-    if "Intent: Experimental" in (entry.get("labels") or []):
-        sections.insert(0, "🧪 **Экспериментальные изменения**")
     if long_author:
         sections.insert(0, "### Авторы\n" + author)
     body = "\n\n".join(sections) or "Нет описания изменений."

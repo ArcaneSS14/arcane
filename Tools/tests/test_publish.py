@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import MagicMock, patch
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import publish_multi_request as publish
+from changelog import snapshot
 
 
 VERSION = "1234567890abcdef"
@@ -18,7 +22,7 @@ CLIENT_ZIP = b"PK\x03\x04test client"
 SERVER_ZIP = b"PK\x03\x04test server with generated build.json"
 
 
-def response(data=None, body=CLIENT_ZIP, size=None):
+def response(data=None, body=CLIENT_ZIP, size=None, status=200):
     result = MagicMock()
     result.__enter__.return_value = result
     result.json.return_value = data
@@ -26,6 +30,7 @@ def response(data=None, body=CLIENT_ZIP, size=None):
         body[offset:offset + chunk_size] for offset in range(0, len(body), chunk_size)
     )
     result.headers = {"Content-Length": str(len(body) if size is None else size)}
+    result.status_code = status
     return result
 
 
@@ -77,6 +82,58 @@ class PublicCdnTests(unittest.TestCase):
         self.session.get.return_value = response(data)
         with self.assertRaisesRegex(RuntimeError, "client and server"):
             publish.verify_publication("arcane", VERSION)
+
+    def test_publishing_checks_every_uploaded_server_platform(self):
+        with tempfile.TemporaryDirectory() as directory:
+            release = Path(directory)
+            (release / "SS14.Client.zip").write_bytes(CLIENT_ZIP)
+            for platform in ("linux-x64", "win-x64"):
+                (release / f"SS14.Server_{platform}.zip").write_bytes(SERVER_ZIP)
+            self.session.get.return_value = response(manifest())
+            with patch.object(publish, "RELEASE_DIR", directory), patch.object(publish, "get_engine_version", return_value="297.0.1"), patch.dict(os.environ, {"PUBLISH_TOKEN": "test"}, clear=True), patch.object(sys, "argv", [
+                "publish_multi_request.py", "--version", VERSION,
+            ]):
+                with self.assertRaisesRegex(RuntimeError, "missing server platforms: win-x64"):
+                    publish.main()
+            self.assertEqual(self.session.post.call_count, 5)
+            self.assertTrue(all(call.args[0].endswith("/manifest") for call in self.session.get.call_args_list))
+
+    def test_waits_until_all_expected_platforms_are_available(self):
+        complete = manifest()
+        servers = complete["builds"][VERSION]["server"]
+        servers["win-x64"] = {**servers["linux-x64"], "url": f"{PUBLIC_CDN}server-win.zip"}
+        self.session.get.side_effect = [
+            response(manifest()), response(complete), response(), response(body=SERVER_ZIP), response(body=SERVER_ZIP),
+        ]
+        publish.verify_publication("testing", VERSION, expected_server_platforms=["linux-x64", "win-x64"])
+        self.assertEqual(self.session.get.call_count, 5)
+        publish.time.sleep.assert_called_once_with(publish.VERIFY_DELAY_SECONDS)
+
+    def test_invalid_client_and_server_hashes_are_retried(self):
+        for label in ("client", "server"):
+            for invalid in (None, 42, "not-a-hash"):
+                with self.subTest(label=label, invalid=invalid):
+                    data = manifest()
+                    artifact = data["builds"][VERSION][label]
+                    if label == "server":
+                        artifact = artifact["linux-x64"]
+                    artifact["sha256"] = invalid
+                    self.session.get.reset_mock()
+                    publish.time.sleep.reset_mock()
+                    self.session.get.side_effect = [
+                        response(data), *([response()] if label == "server" else []),
+                        response(manifest()), response(), response(body=SERVER_ZIP),
+                    ]
+                    publish.verify_publication("arcane", VERSION, expected_client_hash=hashlib.sha256(CLIENT_ZIP).hexdigest())
+                    publish.time.sleep.assert_called_once_with(publish.VERIFY_DELAY_SECONDS)
+                    self.assertEqual(self.session.get.call_count, 5 if label == "server" else 4)
+
+    def test_public_manifest_redirect_is_not_accepted(self):
+        self.session.get.return_value = response(manifest(), status=302)
+        with self.assertRaisesRegex(RuntimeError, "redirected"):
+            publish.verify_publication("arcane", VERSION)
+        self.assertTrue(all(call.kwargs["allow_redirects"] is False for call in self.session.get.call_args_list))
+        self.assertTrue(all(call.args[0].endswith("/manifest") for call in self.session.get.call_args_list))
 
     def test_local_client_hash_is_checked_but_server_is_cdn_generated(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -149,6 +206,41 @@ class PublicCdnTests(unittest.TestCase):
             publish.verify_download(self.session, artifact, "client")
         self.session.get.assert_not_called()
 
+    def test_download_redirect_does_not_reach_an_internal_origin(self):
+        requested = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requested.append(self.path)
+                if self.path == "/client.zip":
+                    self.send_response(302)
+                    self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/private.zip")
+                    self.end_headers()
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(CLIENT_ZIP)))
+                    self.end_headers()
+                    self.wfile.write(CLIENT_ZIP)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        thread.start()
+        try:
+            public_url = f"http://localhost:{server.server_port}/"
+            with patch.object(publish, "PUBLIC_CDN_URL", public_url), publish.requests.sessions.Session() as session:
+                session.trust_env = False
+                artifact = {"url": public_url + "client.zip", "sha256": hashlib.sha256(CLIENT_ZIP).hexdigest()}
+                with self.assertRaisesRegex(ValueError, "redirected"):
+                    publish.verify_download(session, artifact, "client")
+            self.assertEqual(requested, ["/client.zip"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
     def test_verify_only_needs_no_token_and_does_not_publish(self):
         self.session.get.side_effect = [response(manifest()), response(), response(body=SERVER_ZIP)]
         with patch.dict(os.environ, {}, clear=True), patch.object(sys, "argv", [
@@ -159,6 +251,20 @@ class PublicCdnTests(unittest.TestCase):
         self.session.post.assert_not_called()
         self.session.headers.update.assert_called_once_with({"Cache-Control": "no-cache"})
         self.assertEqual(self.session.get.call_args_list[0].args[0], f"{PUBLIC_CDN}fork/testing/manifest")
+
+    def test_verify_only_preserves_the_required_production_platform(self):
+        data = manifest()
+        servers = data["builds"][VERSION]["server"]
+        servers["win-x64"] = servers.pop("linux-x64")
+        self.session.get.return_value = response(data)
+        with patch.dict(os.environ, {}, clear=True), patch.object(sys, "argv", [
+            "publish_multi_request.py", "--verify-only", "--version", VERSION, "--server-platform", "linux-x64",
+        ]), patch.object(publish, "publish") as upload:
+            with self.assertRaisesRegex(RuntimeError, "missing server platforms: linux-x64"):
+                publish.main()
+            upload.assert_not_called()
+        self.session.post.assert_not_called()
+        self.assertTrue(all(call.args[0].endswith("/manifest") for call in self.session.get.call_args_list))
 
     def test_reuse_requires_the_client_saved_with_the_changelog_snapshot(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -193,7 +299,7 @@ class PublicCdnTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             actual = publish.get_public_client_hash(VERSION, "testing")
         self.assertEqual(actual, hashlib.sha256(CLIENT_ZIP).hexdigest().upper())
-        self.session.get.assert_called_once_with(f"{PUBLIC_CDN}fork/testing/manifest", timeout=(10, 30))
+        self.session.get.assert_called_once_with(f"{PUBLIC_CDN}fork/testing/manifest", timeout=(10, 30), allow_redirects=False)
         self.session.headers.update.assert_called_once_with({"Cache-Control": "no-cache"})
         self.session.post.assert_not_called()
 
@@ -205,6 +311,91 @@ class PublicCdnTests(unittest.TestCase):
                 self.session.get.return_value = response(data)
                 with self.assertRaisesRegex(RuntimeError, "client SHA256"):
                     publish.get_public_client_hash(VERSION)
+
+
+class PackagedSnapshotTests(unittest.TestCase):
+    JOURNAL = b"Name: Arcane\nEntries: []\n"
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.journal_dir = self.root / "Resources" / "Changelog"
+        self.journal_dir.mkdir(parents=True)
+        self.package = self.root / "client.zip"
+        self.output = self.root / "snapshot"
+        patcher = patch.object(snapshot, "REPOSITORY_ROOT", self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def write_package(self, members):
+        with zipfile.ZipFile(self.package, "w") as package:
+            for name, stream in members.items():
+                package.writestr(name, stream)
+
+    def save_snapshot(self, source):
+        snapshot.main([
+            "--file", str(source), "--client-package", str(self.package), "--output-dir", str(self.output),
+        ])
+
+    def test_saves_zip_contents_and_hash_after_packaging_text_normalization(self):
+        source = self.journal_dir / "ArcaneChangelog.yml"
+        source.write_bytes(b"\xef\xbb\xbfName: Arcane\r\nEntries: []")
+        self.write_package({"Changelog/ArcaneChangelog.yml": self.JOURNAL})
+        self.save_snapshot(source)
+        self.assertEqual((self.output / "ArcaneChangelog.yml").read_bytes(), self.JOURNAL)
+        self.assertEqual(
+            (self.output / "client-sha256.txt").read_text(encoding="utf-8"),
+            hashlib.sha256(self.package.read_bytes()).hexdigest() + "\n",
+        )
+        self.assertTrue(source.read_bytes().startswith(b"\xef\xbb\xbf"))
+
+    def test_alternative_root_names_remain_supported(self):
+        for filename, stream in (("Custom.yml", self.JOURNAL), ("Arcane.yml", b"Entries: []\n")):
+            with self.subTest(filename=filename):
+                source = self.journal_dir / filename
+                source.write_bytes(stream)
+                snapshot.main(["--file", str(source), "--validate-only"])
+                self.write_package({f"Changelog/{filename}": stream})
+                self.save_snapshot(source)
+                self.assertEqual((self.output / "ArcaneChangelog.yml").read_bytes(), stream)
+                source.unlink()
+
+    def test_nonclient_paths_are_rejected_before_packaging(self):
+        for relative in ("Resources/Changelog/Custom/Arcane.yml", "Resources/Changelog/Arcane.yaml", "Elsewhere/Arcane.yml"):
+            with self.subTest(path=relative):
+                source = self.root / relative
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_bytes(self.JOURNAL)
+                with self.assertRaisesRegex(ValueError, "directly inside Resources/Changelog"):
+                    snapshot.main(["--file", relative, "--validate-only"])
+                self.assertFalse(self.output.exists())
+
+    def test_nonmain_and_duplicate_main_journals_are_rejected_before_packaging(self):
+        source = self.journal_dir / "Custom.yml"
+        source.write_bytes(b"Name: Other\nEntries: []\n")
+        with self.assertRaisesRegex(ValueError, "Exactly one main changelog"):
+            snapshot.main(["--file", str(source), "--validate-only"])
+        source.write_bytes(self.JOURNAL)
+        (self.journal_dir / "ArcaneChangelog.yml").write_bytes(self.JOURNAL)
+        with self.assertRaisesRegex(ValueError, "Exactly one main changelog"):
+            snapshot.main(["--file", str(source), "--validate-only"])
+
+    def test_missing_changed_or_duplicate_packaged_journal_cannot_be_saved(self):
+        source = self.journal_dir / "ArcaneChangelog.yml"
+        source.write_bytes(self.JOURNAL)
+        cases = [
+            ({}, "does not contain"),
+            ({"Changelog/ArcaneChangelog.yml": b"Name: Arcane\nEntries:\n- id: 2\n"}, "does not match"),
+            ({"Changelog/ArcaneChangelog.yml": b"Name: Other\nEntries: []\n"}, "Exactly one"),
+            ({"Changelog/ArcaneChangelog.yml": self.JOURNAL, "Changelog/Other.yml": self.JOURNAL}, "Exactly one"),
+        ]
+        for members, message in cases:
+            with self.subTest(members=list(members), message=message):
+                self.write_package(members)
+                with self.assertRaisesRegex(ValueError, message):
+                    self.save_snapshot(source)
+                self.assertFalse(self.output.exists())
 
 
 if __name__ == "__main__":

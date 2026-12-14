@@ -13,7 +13,8 @@ import zipfile
 from unittest.mock import Mock, MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-publisher = importlib.import_module("actions_changelogs_since_last_run")
+with patch.dict(os.environ, {}, clear=True):
+    publisher = importlib.import_module("actions_changelogs_since_last_run")
 from changelog.discord import render_entry, text_length, link_fallback, escape_text
 from changelog.delivery import DeliveryState, RejectedDelivery
 from changelog import delivery
@@ -31,10 +32,10 @@ def entry(**changes):
 
 
 class DiscordChangelogTest(unittest.TestCase):
-    def test_russian_card_preserves_author_pr_and_experimental_label(self):
-        card, = render_entry(entry(labels=["Intent: Experimental"]))
+    def test_russian_card_preserves_author_pr_and_category(self):
+        card, = render_entry(entry())
         text = "\n".join(c.get("content", "") for c in card["components"][0]["components"])
-        for expected in ("Автор", "PR #42", "Исправлено", "Исправлена ошибка.", "Экспериментальные"):
+        for expected in ("Автор", "PR #42", "Исправлено", "Исправлена ошибка."):
             self.assertIn(expected, text)
         self.assertEqual(card["allowed_mentions"], {"parse": []})
         self.assertNotIn("content", card)
@@ -111,6 +112,7 @@ class DiscordChangelogTest(unittest.TestCase):
         self.assertNotIn("test-token", str(result.exception))
 
     @patch.object(publisher, "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/test-token")
+    @patch.object(publisher, "DISCORD_MAX_RETRIES", 1)
     @patch.object(publisher.time, "sleep")
     def test_explicit_rate_limit_is_retried(self, sleep):
         session = Mock()
@@ -127,7 +129,7 @@ class DiscordChangelogTest(unittest.TestCase):
             first = DeliveryState(filename)
             first.deliver(payload, send)
             restored = DeliveryState(filename)
-            restored.absorb(json.loads(filename.read_text()))
+            restored.absorb(json.loads(filename.read_text(encoding="utf-8")))
             restored.deliver(payload, send)
             self.assertEqual(send.call_count, 1)
 
@@ -140,7 +142,7 @@ class DiscordChangelogTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 state.deliver(payload, send)
             restored = DeliveryState(filename)
-            restored.absorb(json.loads(filename.read_text()))
+            restored.absorb(json.loads(filename.read_text(encoding="utf-8")))
             with self.assertRaisesRegex(RuntimeError, "uncertain"):
                 restored.deliver(payload, send)
             self.assertEqual(send.call_count, 1)
@@ -155,7 +157,7 @@ class DiscordChangelogTest(unittest.TestCase):
             with self.assertRaises(RejectedDelivery):
                 state.deliver(payload, send)
             restored = DeliveryState(filename)
-            restored.absorb(json.loads(filename.read_text()))
+            restored.absorb(json.loads(filename.read_text(encoding="utf-8")))
             replay = Mock(return_value={"message_id": "456"})
             restored.deliver(payload, replay)
             self.assertEqual(replay.call_count, 1)
@@ -289,6 +291,9 @@ class DeliveryHistoryTest(unittest.TestCase):
     """Exercise the transition from old Git journals to durable delivery state."""
 
     def setUp(self):
+        ignored = patch.object(publisher, "IGNORED_PUBLISH_RUNS", frozenset())
+        ignored.start()
+        self.addCleanup(ignored.stop)
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
@@ -359,6 +364,15 @@ class DeliveryHistoryTest(unittest.TestCase):
         self.runs.remove(newer)
         self.assertEqual(publisher.get_last_changelog(DeliveryState(self.filename)), self.documents[old["head_sha"]])
 
+    def test_successful_legacy_changelog_survives_a_failed_optional_notice(self):
+        self.add_run(history_run(1, 1), journal(entry()))
+        exact = journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43"))
+        self.add_run(history_run(2, 2, conclusion="failure"), exact)
+        self.steps[2, 1]["conclusion"] = "success"
+        state = DeliveryState(self.filename)
+        self.assertEqual(publisher.get_last_changelog(state), exact)
+        self.assertEqual(state.snapshot["run_id"], "2")
+
     def test_failed_notice_does_not_invalidate_completed_delivery_snapshot(self):
         previous = self.add_run(history_run(2, 2, conclusion="failure"))
         exact = journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43"))
@@ -396,7 +410,7 @@ class DeliveryHistoryTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "No verified changelog baseline"):
                 publisher.main(["--preflight"])
             session.assert_not_called()
-        self.assertFalse(json.loads(self.filename.read_text())["prepared"])
+        self.assertFalse(json.loads(self.filename.read_text(encoding="utf-8"))["prepared"])
 
     def test_explicit_foreign_branch_baseline_requires_a_verified_ancestor(self):
         self.current["head_branch"] = "release"
@@ -422,29 +436,41 @@ class DeliveryHistoryTest(unittest.TestCase):
     def test_preflight_does_not_advance_the_completed_snapshot(self):
         legacy = self.add_run(history_run(1, 1), journal(entry()))
         path = self.directory / "ArcaneChangelog.yml"
-        path.write_text(journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43")))
+        path.write_text(journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43")), encoding="utf-8")
         with patch.object(publisher, "CHANGELOG_FILE", str(path)), patch.object(publisher, "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/test-token"), patch.object(publisher.requests, "Session") as session:
             publisher.main(["--preflight"])
             session.assert_not_called()
-        self.assertEqual(json.loads(self.filename.read_text())["snapshot"]["run_id"], str(legacy["id"]))
+        self.assertEqual(json.loads(self.filename.read_text(encoding="utf-8"))["snapshot"]["run_id"], str(legacy["id"]))
+
+    def test_a_snapshot_that_cannot_be_saved_is_rejected_before_any_post(self):
+        self.add_run(history_run(1, 1), journal(entry()))
+        path = self.directory / "ArcaneChangelog.yml"
+        path.write_text(journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43")) + "#" + "x" * 5000, encoding="utf-8")
+        with patch.object(publisher, "CHANGELOG_FILE", str(path)), \
+             patch.object(publisher, "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/test-token"), \
+             patch.object(delivery, "ARTIFACT_DOWNLOAD_LIMIT", 8000), \
+             patch.object(publisher.requests, "Session") as session:
+            with self.assertRaisesRegex(RuntimeError, "archive write limit"):
+                publisher.main()
+            session.assert_not_called()
 
     def test_delivery_saves_exact_packaged_snapshot_before_optional_notice(self):
         self.add_run(history_run(1, 1), journal(entry()))
         path = self.directory / "ArcaneChangelog.yml"
         exact = "\ufeff" + journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43")) + "# packaged content, absent from Git\n"
-        path.write_text(exact)
+        path.write_text(exact, encoding="utf-8")
         session = MagicMock()
         session.__enter__.return_value = session
         session.post.return_value = response(data={"id": "123"})
         with patch.object(publisher, "CHANGELOG_FILE", str(path)), patch.object(publisher, "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/test-token"), patch.object(publisher.requests, "Session", return_value=session):
             publisher.main()
-            saved = self.filename.read_text()
+            saved = self.filename.read_text(encoding="utf-8")
             self.assertEqual(json.loads(saved)["snapshot"]["changelog"], exact)
             self.assertEqual(json.loads(saved)["snapshot"]["run_id"], "99")
             session.post.return_value = response(403)
             with self.assertRaises(RejectedDelivery):
                 publisher.main(["--publish-notification"])
-            self.assertEqual(self.filename.read_text(), saved)
+            self.assertEqual(self.filename.read_text(encoding="utf-8"), saved)
 
 
 class PublicationProtocolTest(unittest.TestCase):
@@ -497,8 +523,8 @@ class PublicationProtocolTest(unittest.TestCase):
             session.__enter__.return_value = session
             with patch("publish_multi_request.get_public_client_hash", return_value="A" * 64), patch.dict(os.environ, {"GITHUB_REPOSITORY": "ArcaneSS14/arcane", "GITHUB_RUN_ID": "99", "CHANGELOG_PUBLISHED_RUN_ID": "1", "CHANGELOG_CLIENT_HASH_FILE": str(hash_path)}, clear=True), patch.object(publisher, "CHANGELOG_FILE", str(path)), patch.object(publisher, "github_session", return_value=session), patch.object(publisher, "get_current_run", side_effect=lambda s, r, i: current if i == "99" else selected), patch.object(publisher, "artifacts", return_value=[{"name": "published-changelog"}]) as list_artifacts, patch.object(publisher, "read_artifact", side_effect=lambda s, a, f: exact if f == "ArcaneChangelog.yml" else "A" * 64 + "\n"), patch.object(publisher, "get_last_changelog_by_sha") as git:
                 publisher.main(["--restore-published-snapshot"])
-                self.assertEqual(path.read_text(), exact)
-                self.assertEqual(hash_path.read_text(), "a" * 64 + "\n")
+                self.assertEqual(path.read_text(encoding="utf-8"), exact)
+                self.assertEqual(hash_path.read_text(encoding="utf-8"), "a" * 64 + "\n")
                 git.assert_not_called()
                 list_artifacts.return_value = []
                 with self.assertRaisesRegex(RuntimeError, "cannot be reconstructed from Git"):
@@ -516,6 +542,21 @@ class PublicationProtocolTest(unittest.TestCase):
                 publisher.restore_published_snapshot()
             self.assertEqual(list(Path(directory).iterdir()), [])
 
+    def test_cli_rejects_two_different_valid_hashes_before_writing_files(self):
+        current = history_run(99, 20)
+        selected = history_run(1, 1, head_sha=current["head_sha"])
+        with tempfile.TemporaryDirectory() as directory, \
+             patch("publish_multi_request.get_public_client_hash", return_value="A" * 64), \
+             patch.dict(os.environ, {"GITHUB_REPOSITORY": "ArcaneSS14/arcane", "GITHUB_RUN_ID": "99", "CHANGELOG_PUBLISHED_RUN_ID": "1", "CHANGELOG_CLIENT_HASH_FILE": str(Path(directory) / "hash")}, clear=True), \
+             patch.object(publisher, "CHANGELOG_FILE", str(Path(directory) / "journal")), \
+             patch.object(publisher, "github_session", return_value=MagicMock()), \
+             patch.object(publisher, "get_current_run", side_effect=[current, selected]), \
+             patch.object(publisher, "artifacts", return_value=[{"name": "published-changelog"}]), \
+             patch.object(publisher, "read_artifact", return_value="B" * 64):
+            with self.assertRaisesRegex(RuntimeError, "No available.*matches"):
+                publisher.main(["--restore-published-snapshot"])
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
 
 class DeliveryRecoveryTest(unittest.TestCase):
     def test_state_is_written_before_post_and_operator_resolution_resumes_it(self):
@@ -524,13 +565,13 @@ class DeliveryRecoveryTest(unittest.TestCase):
             path = Path(directory) / "delivery.json"
             state = DeliveryState(path)
             def uncertain(message):
-                saved = json.loads(path.read_text())
+                saved = json.loads(path.read_text(encoding="utf-8"))
                 self.assertEqual(saved["pending"], [delivery.message_key(message)])
                 raise RuntimeError("no response")
             with self.assertRaises(RuntimeError):
                 state.deliver(payload, uncertain)
             restored = DeliveryState(path)
-            restored.absorb(json.loads(path.read_text()))
+            restored.absorb(json.loads(path.read_text(encoding="utf-8")))
             key = delivery.message_key(payload)
             restored.recover(retry=[key])
             restored.deliver(payload, Mock(return_value={"message_id": "456"}))
@@ -570,19 +611,265 @@ class DeliveryRecoveryTest(unittest.TestCase):
                 self.assertEqual(len(state.pending), 1)
 
 
+class MissingReceiptCheckpointTest(unittest.TestCase):
+    add_run = DeliveryHistoryTest.add_run
+    add_receipt = DeliveryHistoryTest.add_receipt
+
+    def setUp(self):
+        DeliveryHistoryTest.setUp(self)
+        self.base = self.add_run(history_run(1, 1), journal(entry()))
+        self.lost = self.add_run(history_run(2, 2, conclusion="failure"))
+        self.protocols[2] = {"receipts": True, "snapshot": True, "generated": True}
+        self.exact = journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43"))
+        self.artifact = {"id": 201, "name": "published-changelog", "created_at": "2026-11-02T09:30:00Z"}
+        self.steps[2, 1]["started_at"] = "2026-11-02T10:00:00Z"
+        self.inventory[2] = [self.artifact]
+        self.checkpoint = {"run_id": "2", "attempt": 1, "artifact_id": 201, "outcome": "all"}
+        self.path = self.directory / "ArcaneChangelog.yml"
+        self.path.write_text(self.exact, encoding="utf-8")
+        self.session = MagicMock()
+        self.session.__enter__.return_value = self.session
+        self.session.post.return_value = response(data={"id": "123"})
+        patchers = [
+            patch.object(publisher, "CHANGELOG_FILE", str(self.path)),
+            patch.object(publisher, "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/test-token"),
+            patch.object(publisher.requests, "Session", return_value=self.session),
+            patch.object(publisher, "read_artifact", side_effect=lambda s, a, f: {
+                "client-sha256.txt": "A" * 64, "ArcaneChangelog.yml": self.exact}[f]),
+            patch("publish_multi_request.get_public_client_hash", return_value="A" * 64),
+        ]
+        self.checkpoint_mocks = [patcher.start() for patcher in patchers]
+        for patcher in reversed(patchers):
+            self.addCleanup(patcher.stop)
+
+    def checkpoint_env(self, **changes):
+        return patch.dict(os.environ, {"CHANGELOG_RECOVERY_CHECKPOINTS": json.dumps([{**self.checkpoint, **changes}])})
+
+    def test_all_uses_verified_snapshot_without_reconstructing_or_resending_cards(self):
+        with self.checkpoint_env(), patch.object(publisher, "render_entry", side_effect=AssertionError("lost cards must not be reconstructed")):
+            publisher.main()
+        self.session.post.assert_not_called()
+        saved = json.loads(self.filename.read_text(encoding="utf-8"))
+        self.assertEqual(saved["snapshot"]["changelog"], self.exact)
+        self.assertEqual(saved["covered_attempts"]["2:1"]["artifact_id"], 201)
+        self.assertEqual(saved["covered_attempts"]["2:1"]["client_sha256"], "a" * 64)
+
+    def test_none_keeps_old_baseline_and_delivers_the_verified_absent_delta(self):
+        with self.checkpoint_env(outcome="none"):
+            publisher.main()
+        self.assertEqual(self.session.post.call_count, 1)
+        saved = json.loads(self.filename.read_text(encoding="utf-8"))
+        self.assertEqual(saved["covered_attempts"]["2:1"]["outcome"], "none")
+        self.assertEqual(saved["snapshot"]["changelog"], self.exact)
+
+    def test_none_for_a_late_old_rerun_preserves_newer_history_and_partial_sends(self):
+        self.add_receipt(self.lost, {"prepared": True, "snapshot": snapshot(self.lost, self.exact)}, attempt=1)
+        self.steps[2, 1]["conclusion"] = "success"
+        newer = self.add_run(history_run(3, 3))
+        newer_stream = journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43"),
+                               entry(id=3, url="https://github.com/ArcaneSS14/arcane/pull/44"))
+        completed = snapshot(newer, newer_stream)
+        self.add_receipt(newer, {"prepared": True, "snapshot": completed})
+        partial = self.add_run(history_run(4, 4, conclusion="failure"))
+        future = entry(id=4, url="https://github.com/ArcaneSS14/arcane/pull/45", changes=[{"type": "Add", "message": "A" * 5000}])
+        cards = list(render_entry(future))
+        confirmed, pending = (delivery.message_key(card) for card in cards)
+        self.add_receipt(partial, {"prepared": True, "snapshot": completed,
+                                  "confirmed": [confirmed], "pending": [pending], "planned": {future["url"]: cards}})
+        self.lost.update(run_attempt=2, updated_at="2026-11-05T10:10:00Z")
+        self.steps[2, 2] = {"name": "Publish changelog (Discord)", "conclusion": "failure",
+                            "started_at": "2026-11-05T10:00:00Z", "completed_at": self.lost["updated_at"]}
+        state = DeliveryState(self.filename)
+        with self.checkpoint_env(attempt=2, outcome="none"):
+            self.assertEqual(publisher.get_last_changelog(state), newer_stream)
+        self.assertEqual(state.snapshot, completed)
+        self.assertEqual(state.confirmed, {confirmed})
+        self.assertEqual(state.pending, {pending})
+        self.assertEqual(state.planned, {future["url"]: cards})
+        self.assertEqual(state.covered_attempts["2:2"]["outcome"], "none")
+        self.session.post.assert_not_called()
+
+    def test_none_cannot_accept_histories_that_do_not_contain_each_other(self):
+        newer = self.add_run(history_run(3, 3))
+        incompatible = journal(entry(), entry(id=3, url="https://github.com/ArcaneSS14/arcane/pull/44"))
+        self.add_receipt(newer, {"prepared": True, "snapshot": snapshot(newer, incompatible)})
+        with self.checkpoint_env(outcome="none"), self.assertRaisesRegex(RuntimeError, "previously published PRs"):
+            publisher.get_last_changelog(DeliveryState(self.filename))
+        self.session.post.assert_not_called()
+
+    def test_all_does_not_hide_another_uncovered_attempt_by_advancing_the_baseline(self):
+        self.add_run(history_run(3, 3, conclusion="failure"))
+        self.protocols[3] = {"receipts": True, "snapshot": True, "generated": True}
+        with self.checkpoint_env(), self.assertRaisesRegex(RuntimeError, "Run 3 attempt 1.*no receipt"):
+            publisher.main()
+        self.session.post.assert_not_called()
+        self.assertFalse(json.loads(self.filename.read_text(encoding="utf-8"))["prepared"])
+
+    def test_repeated_checkpoint_keeps_newer_history_and_does_not_read_an_expired_source(self):
+        with self.checkpoint_env():
+            publisher.main()
+        covered = json.loads(self.filename.read_text(encoding="utf-8"))["covered_attempts"]
+        newer = self.add_run(history_run(3, 3, conclusion="failure"))
+        newer_stream = journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43"),
+                               entry(id=3, url="https://github.com/ArcaneSS14/arcane/pull/44"))
+        accepted = {"run_id": "1", "attempt": 1, "version": self.base["head_sha"], "changelog_sha256": "a" * 64}
+        frozen = {"future": list(render_entry(entry(id=4, url="https://github.com/ArcaneSS14/arcane/pull/45")))}
+        self.add_receipt(newer, {"prepared": True, "snapshot": snapshot(newer, newer_stream),
+                                "covered_attempts": covered, "accepted_base": accepted,
+                                "confirmed": ["later-confirmed"], "pending": ["later-uncertain"], "planned": frozen})
+        self.artifact["expired"] = True
+        self.checkpoint_mocks[3].side_effect = AssertionError("old source artifact must not be read again")
+        self.checkpoint_mocks[3].reset_mock()
+        self.checkpoint_mocks[4].reset_mock()
+        state = DeliveryState(self.filename)
+        with self.checkpoint_env():
+            self.assertEqual(publisher.get_last_changelog(state), newer_stream)
+        self.checkpoint_mocks[3].assert_not_called()
+        self.checkpoint_mocks[4].assert_not_called()
+        self.assertEqual(state.accepted_base, accepted)
+        self.assertEqual(state.confirmed, {"later-confirmed"})
+        self.assertEqual(state.pending, {"later-uncertain"})
+        self.assertEqual(state.planned, frozen)
+        with self.checkpoint_env(outcome="none"), self.assertRaisesRegex(ValueError, "cannot be replaced"):
+            publisher.get_last_changelog(DeliveryState(self.filename))
+
+    def test_none_cannot_discard_known_confirmed_parts(self):
+        later = self.add_run(history_run(3, 3, conclusion="failure"))
+        changed = entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43")
+        card = next(render_entry(changed))
+        self.add_receipt(later, {"prepared": True, "snapshot": snapshot(self.base, journal(entry())),
+                                "planned": {changed["url"]: [card]}, "confirmed": [delivery.message_key(card)]})
+        with self.checkpoint_env(outcome="none"), self.assertRaisesRegex(ValueError, "contradicts known confirmed"):
+            publisher.main()
+        self.session.post.assert_not_called()
+
+    def test_all_preserves_pending_hashes_until_the_operator_resolves_them(self):
+        later = self.add_run(history_run(3, 3, conclusion="failure"))
+        self.add_receipt(later, {"prepared": True, "snapshot": snapshot(self.base, journal(entry())), "pending": ["a" * 64]})
+        with self.checkpoint_env(), self.assertRaisesRegex(RuntimeError, "previous Discord delivery is uncertain"):
+            publisher.main()
+        self.assertEqual(json.loads(self.filename.read_text(encoding="utf-8"))["pending"], ["a" * 64])
+        self.session.post.assert_not_called()
+
+    def test_checkpoint_artifact_must_belong_to_the_selected_run_and_match_the_cdn(self):
+        with self.checkpoint_env(artifact_id=999), self.assertRaisesRegex(ValueError, "artifact.*selected run"):
+            publisher.main()
+        self.checkpoint_mocks[3].assert_not_called()
+        self.checkpoint_mocks[3].side_effect = lambda s, a, f: "B" * 64 if f == "client-sha256.txt" else self.exact
+        with self.checkpoint_env(), self.assertRaisesRegex(RuntimeError, "No available.*matches"):
+            publisher.main()
+        self.session.post.assert_not_called()
+        self.assertFalse(json.loads(self.filename.read_text(encoding="utf-8"))["prepared"])
+
+    def test_checkpoint_cannot_use_an_artifact_from_a_later_attempt_or_missing_times(self):
+        for created, started in (("2026-11-03T09:00:00Z", "2026-11-02T10:00:00Z"),
+                                 (None, "2026-11-02T10:00:00Z"), ("2026-11-02T09:30:00Z", None),
+                                 ("invalid", "2026-11-02T10:00:00Z")):
+            with self.subTest(created=created, started=started):
+                self.artifact["created_at"] = created
+                self.steps[2, 1]["started_at"] = started
+                with self.checkpoint_env(), self.assertRaisesRegex(ValueError, "before its recorded Discord attempt"):
+                    publisher.main()
+        self.checkpoint_mocks[3].assert_not_called()
+        self.checkpoint_mocks[4].assert_not_called()
+        self.session.post.assert_not_called()
+
+    def test_checkpoint_requires_the_recorded_producer_repository_workflow_branch_and_attempt(self):
+        original = self.lost.copy()
+        for changes in ({"repository": {"full_name": "other/repo"}}, {"workflow_url": "other"}, {"head_branch": "release"}):
+            with self.subTest(changes=changes):
+                self.lost.update(changes)
+                with self.checkpoint_env(), self.assertRaisesRegex(ValueError, "this workflow, repository and branch"):
+                    publisher.main()
+                self.lost.clear()
+                self.lost.update(original)
+        with self.checkpoint_env(attempt=2), self.assertRaisesRegex(ValueError, "attempt that did not run"):
+            publisher.main()
+        self.steps.pop((2, 1))
+        with self.checkpoint_env(), self.assertRaisesRegex(ValueError, "no recorded Discord attempt"):
+            publisher.main()
+        self.session.post.assert_not_called()
+
+    def test_partial_checkpoint_is_rejected_without_using_a_new_renderer(self):
+        with self.checkpoint_env(outcome="partial"), self.assertRaisesRegex(ValueError, "partial deliveries require their original receipt"):
+            publisher.main()
+        self.session.post.assert_not_called()
+
+    def test_expired_latest_receipt_cannot_be_skipped_by_an_all_assertion(self):
+        self.inventory[2].append({"id": 21, "name": "changelog-delivery-1", "created_at": self.lost["updated_at"], "expired": True})
+        with self.checkpoint_env(), patch.object(delivery, "read_artifact", side_effect=RuntimeError("recovery artifact has expired")):
+            with self.assertRaisesRegex(RuntimeError, "expired"):
+                publisher.main()
+        self.checkpoint_mocks[3].assert_not_called()
+        self.session.post.assert_not_called()
+
+
+class DeliveryCompactionTest(unittest.TestCase):
+    def test_completion_removes_covered_plans_but_retains_an_unfinished_entry(self):
+        covered = entry(media=["https://example.org/a.png"])
+        future = entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43", changes=[{"type": "Add", "message": "A" * 5000}])
+        with tempfile.TemporaryDirectory() as directory:
+            state = DeliveryState(Path(directory) / "delivery.json")
+            payload = next(render_entry(covered))
+            state.deliver_entry(covered, render_entry, Mock(side_effect=[link_fallback(payload), {"message_id": "123"}, {"message_id": "124"}]))
+            with self.assertRaises(RejectedDelivery):
+                state.deliver_entry(future, render_entry, Mock(side_effect=[{"message_id": "125"}, RejectedDelivery("HTTP 429")]))
+            frozen = state.planned[future["url"]]
+            state.complete(journal(covered), "version", 1, 1, [covered["url"]])
+            restored = DeliveryState(state.filename)
+            restored.absorb(json.loads(state.filename.read_text(encoding="utf-8")))
+            self.assertEqual(restored.planned, {future["url"]: frozen})
+            self.assertFalse(restored.fallbacks)
+            self.assertEqual(len(restored.confirmed), 1)
+            replay = Mock(return_value={"message_id": "126"})
+            restored.deliver_entry(future, render_entry, replay)
+            replay.assert_called_once_with(frozen[1])
+
+    def test_completed_hash_resolutions_stay_idempotent_without_retaining_payloads(self):
+        for resolution in ("confirmed", "retry"):
+            with self.subTest(resolution=resolution), tempfile.TemporaryDirectory() as directory:
+                state = DeliveryState(Path(directory) / "delivery.json")
+                with self.assertRaises(RuntimeError):
+                    state.deliver_entry(entry(), render_entry, Mock(side_effect=RuntimeError("response lost")))
+                key, = state.pending
+                state.recover(**{resolution: [key]})
+                state.deliver_entry(entry(), render_entry, Mock(return_value={"message_id": "123"}))
+                state.complete(journal(entry()), "version", 1, 1, [entry()["url"]])
+                restored = DeliveryState(state.filename)
+                restored.absorb(json.loads(state.filename.read_text(encoding="utf-8")))
+                restored.recover(**{resolution: [key]})
+                self.assertEqual(restored.resolutions, {key: resolution})
+                self.assertFalse(restored.messages)
+                self.assertFalse(restored.confirmed)
+                self.assertFalse(restored.planned)
+                self.assertFalse(restored.pending)
+
+    def test_unreadable_receipt_is_rejected_before_post_and_keeps_last_readable_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = DeliveryState(Path(directory) / "delivery.json")
+            state.save()
+            previous = state.filename.read_bytes()
+            send = Mock()
+            with patch.object(delivery, "ARTIFACT_DOWNLOAD_LIMIT", len(previous) + delivery.RECEIPT_ZIP_METADATA_ALLOWANCE + 100):
+                with self.assertRaisesRegex(RuntimeError, "archive write limit"):
+                    state.deliver_entry(entry(), render_entry, send)
+            send.assert_not_called()
+            self.assertEqual(state.filename.read_bytes(), previous)
+
+
 class DeliveryInterfaceTest(unittest.TestCase):
     def test_debug_preview_uses_real_cards_without_credentials_or_network(self):
         with tempfile.TemporaryDirectory() as directory:
             previous = Path(directory) / "before.yml"
             current = Path(directory) / "current.yml"
             output = Path(directory) / "preview.json"
-            previous.write_text(journal(entry()))
-            current.write_text(journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43", media=["https://example.org/a.png"])))
+            previous.write_text(journal(entry()), encoding="utf-8")
+            current.write_text(journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43", media=["https://example.org/a.png"])), encoding="utf-8")
             with patch.dict(os.environ, {"SS14_CHANGELOG_DEBUG": "1", "CHANGELOG_DEBUG_BASE": str(previous), "CHANGELOG_DEBUG_OUTPUT": str(output)}, clear=True), patch.object(publisher, "CHANGELOG_FILE", str(current)), patch.object(publisher, "DISCORD_WEBHOOK_URL", None), patch.object(publisher.requests, "Session") as session:
                 publisher.main()
                 session.assert_not_called()
-            self.assertEqual(len(json.loads(output.read_text())), 1)
-            self.assertIn("https://example.org/a.png", output.read_text())
+            self.assertEqual(len(json.loads(output.read_text(encoding="utf-8"))), 1)
+            self.assertIn("https://example.org/a.png", output.read_text(encoding="utf-8"))
 
     def test_debug_flag_cannot_turn_an_actions_delivery_into_a_false_success(self):
         with patch.dict(os.environ, {"SS14_CHANGELOG_DEBUG": "1", "GITHUB_ACTIONS": "true"}), patch.object(publisher.requests, "Session") as session:
@@ -590,11 +877,23 @@ class DeliveryInterfaceTest(unittest.TestCase):
                 publisher.main()
             session.assert_not_called()
 
-    def test_missing_webhook_is_an_error_before_api_access(self):
-        with patch.dict(os.environ, {}, clear=True), patch.object(publisher, "DISCORD_WEBHOOK_URL", None), patch.object(publisher.requests, "Session") as session:
-            with self.assertRaisesRegex(RuntimeError, "CHANGELOG_DISCORD_WEBHOOK"):
-                publisher.main()
-            session.assert_not_called()
+    def assert_invalid_webhook_receipt(self, webhook, error, message):
+        for arguments in ([], ["--preflight"]):
+            with self.subTest(arguments=arguments), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "delivery.json"
+                with patch.dict(os.environ, {"CHANGELOG_DELIVERY_STATE": str(path)}, clear=True), \
+                     patch.object(publisher, "DISCORD_WEBHOOK_URL", webhook), \
+                     patch.object(publisher.requests, "Session") as session:
+                    with self.assertRaisesRegex(error, message):
+                        publisher.main(arguments)
+                    session.assert_not_called()
+                self.assertFalse(json.loads(path.read_text(encoding="utf-8"))["prepared"])
+
+    def test_missing_webhook_leaves_an_unprepared_receipt_without_api_access(self):
+        self.assert_invalid_webhook_receipt(None, RuntimeError, "CHANGELOG_DISCORD_WEBHOOK")
+
+    def test_malformed_webhook_leaves_an_unprepared_receipt_without_api_access(self):
+        self.assert_invalid_webhook_receipt("http://example.org/not-a-webhook", ValueError, "Discord HTTPS webhook")
 
     def test_plain_webhook_waits_and_preserves_thread(self):
         with patch.object(publisher, "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/test-token?thread_id=456&wait=false"):
@@ -637,9 +936,14 @@ class ExpiredRecoveryTest(unittest.TestCase):
         self.add_receipt(old, {"prepared": True, "snapshot": snapshot(old, journal(entry()))})
         newer = self.add_run(history_run(2, 2, conclusion="failure"))
         self.inventory[newer["id"]] = [{"id": 21, "name": "changelog-delivery-1", "created_at": newer["updated_at"], "expired": True}]
-        with patch.dict(os.environ, {"CHANGELOG_BASE_RUN_ID": "1"}), patch.object(delivery, "read_artifact", side_effect=RuntimeError("recovery artifact has expired")):
+        def read(session, artifact, filename):
+            if artifact["id"] == 21:
+                raise RuntimeError("recovery artifact has expired")
+            return json.dumps(self.receipts[artifact["id"]])
+        with patch.dict(os.environ, {"CHANGELOG_BASE_RUN_ID": "1"}), patch.object(delivery, "read_artifact", side_effect=read) as load:
             with self.assertRaisesRegex(RuntimeError, "expired"):
                 publisher.get_last_changelog(DeliveryState(self.filename))
+        self.assertEqual(load.call_args_list[0].args[1]["id"], 21)
 
 
 class DeliveryRegressionTest(unittest.TestCase):
@@ -684,6 +988,66 @@ class CrossBranchRecoveryTest(unittest.TestCase):
     setUp = DeliveryHistoryTest.setUp
     add_run = DeliveryHistoryTest.add_run
     add_receipt = DeliveryHistoryTest.add_receipt
+
+    def assert_repeated_base_input(self, branch):
+        self.current["head_branch"] = branch
+        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
+        base = self.add_run(history_run(1, 1), journal(entry()))
+        changed = entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43", changes=[{"type": "Add", "message": "A" * 5000}])
+        exact = journal(entry(), changed)
+        path = self.directory / "ArcaneChangelog.yml"
+        path.write_text(exact, encoding="utf-8")
+        session = MagicMock()
+        session.__enter__.return_value = session
+        session.post.side_effect = [response(data={"id": "123"}), response(403)]
+        with patch.dict(os.environ, {"CHANGELOG_BASE_RUN_ID": str(base["id"])}), \
+             patch.object(publisher, "CHANGELOG_FILE", str(path)), \
+             patch.object(publisher, "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/test-token"), \
+             patch.object(publisher.requests, "Session", return_value=session):
+            with self.assertRaises(RejectedDelivery):
+                publisher.main()
+            saved = json.loads(self.filename.read_text(encoding="utf-8"))
+            accepted = saved["accepted_base"]
+            self.assertEqual(accepted["run_id"], "1")
+            self.add_receipt(self.current, saved, attempt=1)
+            self.current["run_attempt"] = 2
+            os.environ["GITHUB_RUN_ATTEMPT"] = "2"
+            session.post.side_effect = None
+            session.post.return_value = response(data={"id": "124"})
+            session.post.reset_mock()
+            publisher.main()
+            self.assertEqual(session.post.call_count, 1)
+            completed = json.loads(self.filename.read_text(encoding="utf-8"))
+            self.assertEqual(completed["snapshot"]["changelog"], exact)
+            self.assertEqual(completed["accepted_base"], accepted)
+            self.add_receipt(self.current, completed, attempt=2)
+            self.current["run_attempt"] = 3
+            os.environ["GITHUB_RUN_ATTEMPT"] = "3"
+            session.post.reset_mock()
+            publisher.main()
+            session.post.assert_not_called()
+            self.assertEqual(json.loads(self.filename.read_text(encoding="utf-8"))["snapshot"]["changelog"], exact)
+
+    def test_cross_branch_bootstrap_input_is_idempotent_after_partial_and_complete_delivery(self):
+        self.assert_repeated_base_input("release")
+
+    def test_same_branch_baseline_input_does_not_restore_an_old_snapshot_on_rerun(self):
+        self.assert_repeated_base_input("master")
+
+    def test_imported_foreign_base_marker_cannot_bypass_first_bootstrap_ancestry(self):
+        self.current["head_branch"] = "release"
+        self.mocks[3].side_effect = lambda s, r: iter(run for run in self.runs if run["head_branch"] == r["head_branch"] and run["id"] != r["id"])
+        base = self.add_run(history_run(1, 1))
+        later = self.add_run(history_run(2, 2))
+        exact = journal(entry())
+        self.add_receipt(base, {"prepared": True, "snapshot": snapshot(base, exact)})
+        self.add_receipt(later, {"prepared": True, "snapshot": snapshot(later, exact),
+                                 "accepted_base": {"run_id": "1", "attempt": 1, "version": base["head_sha"], "changelog_sha256": "a" * 64}})
+        with patch.dict(os.environ, {"CHANGELOG_BASE_RUN_ID": "1"}), \
+             patch.object(publisher, "require_ancestor", side_effect=ValueError("not an ancestor")) as ancestry:
+            with self.assertRaisesRegex(ValueError, "not an ancestor"):
+                publisher.get_last_changelog(DeliveryState(self.filename))
+        ancestry.assert_called_once_with(self.api, "ArcaneSS14/arcane", base["head_sha"], self.current["head_sha"])
 
     def test_bootstrap_retains_later_partial_sends_from_the_selected_branch(self):
         self.current["head_branch"] = "release"

@@ -20,6 +20,11 @@ DELIVERY_STEP_NAME = "Publish changelog (Discord)"
 RECEIPT_PREFIX = "changelog-delivery-"
 SNAPSHOT_ARTIFACT = "published-changelog"
 SNAPSHOT_FILENAME = "ArcaneChangelog.yml"
+ARTIFACT_DOWNLOAD_LIMIT = 16 * 1024 * 1024
+ARTIFACT_MEMBER_LIMIT = 32 * 1024 * 1024
+# One fixed-name delivery.json member; leave room for differing ZIP headers,
+# extra fields and directory metadata added by upload-artifact.
+RECEIPT_ZIP_METADATA_ALLOWANCE = 4096
 
 
 class RejectedDelivery(RuntimeError):
@@ -38,6 +43,9 @@ class DeliveryState:
         self.messages = {}
         self.fallbacks = {}
         self.planned = {}
+        self.resolutions = {}
+        self.accepted_base = None
+        self.covered_attempts = {}
         self.snapshot = None
         self.prepared = False
 
@@ -51,12 +59,13 @@ class DeliveryState:
         self.messages = data.get("messages", {}).copy()
         self.fallbacks = data.get("fallbacks", {}).copy()
         self.planned = data.get("planned", {}).copy()
+        self.resolutions = data.get("resolutions", {}).copy()
+        self.accepted_base = data.get("accepted_base")
+        self.covered_attempts = data.get("covered_attempts", {}).copy()
         self.snapshot = data.get("snapshot")
 
-    def save(self):
-        self.filename.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.filename.with_suffix(".tmp")
-        data = {
+    def data(self):
+        return {
             "version": 1,
             "prepared": self.prepared,
             "confirmed": sorted(self.confirmed),
@@ -64,11 +73,30 @@ class DeliveryState:
             "messages": self.messages,
             "fallbacks": self.fallbacks,
             "planned": self.planned,
+            "resolutions": self.resolutions,
+            "accepted_base": self.accepted_base,
+            "covered_attempts": self.covered_attempts,
             "snapshot": self.snapshot,
         }
-        with temporary.open("w", encoding="utf-8") as file:
-            json.dump(data, file, ensure_ascii=False, indent=2)
-            file.write("\n")
+
+    def encoded(self):
+        data = (json.dumps(self.data(), ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        if len(data) > ARTIFACT_MEMBER_LIMIT:
+            raise RuntimeError("The delivery receipt exceeds the recovery size limit; no further messages can be sent")
+        # zlib's compressBound for default DEFLATE parameters bounds expansion,
+        # without requiring Python and upload-artifact to produce identical ZIPs.
+        size = len(data)
+        deflate_bound = size + (size >> 12) + (size >> 14) + (size >> 25) + 13
+        if deflate_bound + RECEIPT_ZIP_METADATA_ALLOWANCE > ARTIFACT_DOWNLOAD_LIMIT:
+            raise RuntimeError("The delivery receipt exceeds the conservative archive write limit")
+        return data
+
+    def save(self):
+        data = self.encoded()
+        self.filename.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.filename.with_suffix(".tmp")
+        with temporary.open("wb") as file:
+            file.write(data)
             file.flush()
             os.fsync(file.fileno())
         temporary.replace(self.filename)
@@ -77,18 +105,50 @@ class DeliveryState:
         confirmed, retry = set(confirmed), set(retry)
         if confirmed & retry:
             raise ValueError("A Discord request cannot be both confirmed and retried")
-        known = self.pending | self.confirmed | self.messages.keys()
+        active = self.pending | self.confirmed | self.messages.keys()
+        known = active | self.resolutions.keys()
         for key in confirmed | retry:
             if not re.fullmatch(r"[0-9a-f]{64}", key) or key not in known:
                 raise ValueError("Recovery inputs must name request hashes from delivery.json")
-        self.confirmed.update(confirmed)
+        self.confirmed.update(confirmed & active)
         self.pending.difference_update(confirmed | retry)
         # Reusing recovery inputs on a failed-job rerun never resends a request
         # which has since received its confirmation.
         for key in confirmed | retry:
-            self.messages.setdefault(key, {})["resolution"] = "confirmed" if key in confirmed else "retry"
+            if key in active:
+                resolution = "confirmed" if key in confirmed else "retry"
+                self.messages.setdefault(key, {})["resolution"] = resolution
+                self.resolutions[key] = resolution
 
-    def complete(self, changelog, version, run_id, attempt):
+    def payload_keys(self, identities):
+        keys = set()
+
+        def visit(payload):
+            key = message_key(payload)
+            if key in keys:
+                return
+            keys.add(key)
+            for fallback in self.fallbacks.get(key, []):
+                visit(fallback)
+
+        for identity in identities:
+            for payload in self.planned.get(identity, []):
+                visit(payload)
+        return keys
+
+    def compact(self, identities):
+        identities = set(identities)
+        retired = self.payload_keys(identities) - self.payload_keys(self.planned.keys() - identities)
+        for identity in identities:
+            self.planned.pop(identity, None)
+        for key in retired:
+            message = self.messages.pop(key, {})
+            if "resolution" in message:
+                self.resolutions[key] = message["resolution"]
+            self.fallbacks.pop(key, None)
+        self.confirmed.difference_update(retired)
+
+    def finish_snapshot(self, changelog, version, run_id, attempt, identities):
         if self.pending:
             raise RuntimeError("Cannot complete a changelog with uncertain Discord requests")
         self.snapshot = {
@@ -99,6 +159,16 @@ class DeliveryState:
             "completed_at": datetime.now(timezone.utc).isoformat(),
         }
         self.prepared = True
+        self.compact(identities)
+
+    def validate_complete(self, changelog, version, run_id, attempt, identities):
+        candidate = DeliveryState(self.filename)
+        candidate.absorb(self.data())
+        candidate.finish_snapshot(changelog, version, run_id, attempt, identities)
+        candidate.encoded()
+
+    def complete(self, changelog, version, run_id, attempt, identities):
+        self.finish_snapshot(changelog, version, run_id, attempt, identities)
         self.save()
 
     def deliver_entry(self, entry, render, send):
@@ -181,11 +251,11 @@ def read_artifact(session, artifact, filename):
         content = bytearray()
         for chunk in response.iter_content(65536):
             content.extend(chunk)
-            if len(content) > 16 * 1024 * 1024:
+            if len(content) > ARTIFACT_DOWNLOAD_LIMIT:
                 raise RuntimeError("Changelog artifact exceeds the download limit")
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         member = archive.getinfo(filename)
-        if member.file_size > 32 * 1024 * 1024:
+        if member.file_size > ARTIFACT_MEMBER_LIMIT:
             raise RuntimeError("Changelog artifact exceeds the uncompressed limit")
         return archive.read(member).decode("utf-8")
 

@@ -71,6 +71,7 @@ test("only the CL block is parsed; authors, aliases, continuation text and media
         "  A continued description.",
         "* bugfix: Another fix.",
         "- bug: A third fix.",
+        "- FEATURE: Another addition.",
         "## Automated summary",
         "- remove: This belongs to a different section.",
     ].join("\r\n");
@@ -83,6 +84,7 @@ test("only the CL block is parsed; authors, aliases, continuation text and media
         { type: "Fix", message: "Fixed content.\nA continued description." },
         { type: "Fix", message: "Another fix." },
         { type: "Fix", message: "A third fix." },
+        { type: "Add", message: "Another addition." },
     ]);
     assert.deepEqual(entry.media, ["https://example.com/preview.webm"]);
     assert.equal(parsePullRequest(pr(2, { body: ":cl:\n- tweak: A real change." }), repository).author, "fallback-author");
@@ -96,7 +98,7 @@ test("hidden, fenced, indented and inline-code CL headers never publish example 
         "    :cl:\n    - add: Indented example",
         "\t:cl:\n\t- add: Tab-indented example",
         fence + "text\n:cl:\n- add: Fenced example\n" + fence,
-        "An inline example " + tick + "starts here\n:cl:\n- add: Hidden example\n" + tick,
+        "An inline example " + tick + "starts here\n:cl:\nadd: Hidden example\n" + tick,
     ];
     for (const body of bodies) assert.equal(parsePullRequest(pr(1, { body }), repository), null);
 });
@@ -106,7 +108,78 @@ test("empty, duplicate and template CLs reject the whole PR; categories are not 
     assert.throws(() => parsePullRequest(pr(1, { body: ":cl: First\n- add: One\n🆑 Second\n- fix: Two" }), repository), /Only one visible/);
     assert.throws(() => getChanges("- add: A real change.\n- add: Added fun!"), /template/);
     assert.throws(() => getChanges("- fix: Исправлено веселье."), /template/);
+    assert.throws(() => getChanges("- unknown: Unsupported change."), /Invalid changelog line/);
     assert.throws(() => getChanges("TRAUMA:\n- add: Other journal."), /Invalid changelog line/);
+});
+
+test("blank messages reject the whole PR and remain recoverable after correction", async context => {
+    for (const type of ["add", "feature", "remove", "tweak", "fix", "bugfix", "bug"])
+        assert.throws(() => getChanges("- " + type + ":   "), /must not be empty/);
+
+    const f = fixture(context);
+    const before = fs.readFileSync(f.file, "utf8");
+    const pull = pr(1, { body: ":cl: Author\n- add: A real change.\n- bug:   " });
+    const request = async () => ok([pull]);
+    const first = await main({ ...f.options, request });
+    assert.deepEqual(first.invalid, [1]);
+    assert.equal(first.added, 0);
+    assert.equal(fs.readFileSync(f.file, "utf8"), before);
+
+    pull.body = ":cl: Author\n- add: A real change.\n- bug: A corrected message.";
+    const second = await main({ ...f.options, request });
+    assert.equal(second.added, 1);
+    assert.deepEqual(readChangelog(f.file).Entries[0].changes, [
+        { type: "Add", message: "A real change." },
+        { type: "Fix", message: "A corrected message." },
+    ]);
+});
+
+test("literal comment delimiters preserve complete CL messages and following entries", () => {
+    const examples = [
+        ["Show `<!--` as text.", "Show `<!--` as text."],
+        ["Show ``<!-- ` example -->`` as text.", "Show ``<!-- ` example -->`` as text."],
+        ["Show `begin\n  literal <!--` as text.", "Show `begin\nliteral <!--` as text."],
+        ["Show \\<!-- as text.", "Show \\<!-- as text."],
+    ];
+    for (const [message, expected] of examples) {
+        const body = "<!-- ` --> <!-- Hidden ` -->\n:cl: Author\n- fix: " + message
+            + "\n<!-- A real comment -->\n- add: Second feature.";
+        const entry = parsePullRequest(pr(1, { body }), repository);
+        assert.deepEqual(entry.changes, [
+            { type: "Fix", message: expected },
+            { type: "Add", message: "Second feature." },
+        ]);
+    }
+});
+
+test("indented code cannot hide a real CL or consume its backticks; list continuations are preserved", () => {
+    for (const indentation of ["    ", "\t"]) {
+        for (const example of ["<!--", "`unclosed example", "`paired example`", ":cl: Example"]) {
+            const body = indentation + example + "\n" + indentation + "more code\n"
+                + ":cl: Author\n- fix: Handle `x`.";
+            const entry = parsePullRequest(pr(1, { body }), repository);
+            assert.equal(entry.author, "Author");
+            assert.deepEqual(entry.changes, [{ type: "Fix", message: "Handle `x`." }]);
+        }
+    }
+    const body = "A description.\n\n    <!--\n\n:cl: Author\n- fix: First line.\n\n    Continued `<!--` text.\n- add: Second feature.";
+    assert.deepEqual(parsePullRequest(pr(1, { body }), repository).changes, [
+        { type: "Fix", message: "First line.\nContinued `<!--` text." },
+        { type: "Add", message: "Second feature." },
+    ]);
+});
+
+test("unmatched backticks do not hide a CL in another Markdown block", () => {
+    for (const separator of ["\n\n", "\n \t\n", "\n## Next section\n", "\n---\n"]) {
+        const body = "Description with an unmatched `." + separator + ":cl: Author\n- fix: Handle `x`.";
+        const entry = parsePullRequest(pr(1, { body }), repository);
+        assert.equal(entry.author, "Author");
+        assert.deepEqual(entry.changes, [{ type: "Fix", message: "Handle `x`." }]);
+    }
+    assert.deepEqual(getMedia("## Media\n- Unmatched `.\n- https://example.org/visible.png\n- `code`"),
+        ["https://example.org/visible.png"]);
+    assert.deepEqual(getMedia("## Media\n`multiline example\nhttps://example.org/hidden.png`\nhttps://example.org/visible.png"),
+        ["https://example.org/visible.png"]);
 });
 
 test("comments and fences cannot hide a following real CL or expose hidden media", () => {

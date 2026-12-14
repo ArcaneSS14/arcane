@@ -25,6 +25,10 @@ on:
         description: "Recovery only: pending message hashes confirmed absent from Discord"
         type: string
         required: false
+      changelog_checkpoints:
+        description: "Recovery only: JSON of missing-receipt attempts verified against Discord; see Tools/changelog/README.md"
+        type: string
+        required: false
 
 concurrency:
   group: publish-arcane
@@ -37,6 +41,7 @@ env:
   CHANGELOG_BASE_RUN_ID: ${{ inputs.changelog_base_run }}
   CHANGELOG_CONFIRMED_MESSAGES: ${{ inputs.changelog_confirmed }}
   CHANGELOG_RETRY_MESSAGES: ${{ inputs.changelog_retry }}
+  CHANGELOG_RECOVERY_CHECKPOINTS: ${{ inputs.changelog_checkpoints }}
   # Historical false-green run: the changelog failed; its step details have since expired.
   CHANGELOG_IGNORED_RUNS: "31336400112"
 
@@ -86,6 +91,9 @@ jobs:
         working-directory: Tools/changelog
         run: node changelog.js --reconcile --snapshot "$GITHUB_SHA"
 
+      - name: Validate client changelog
+        run: python3 -m Tools.changelog.snapshot --file "$CHANGELOG_FILE" --validate-only
+
       - name: Check changelog delivery baseline
         run: Tools/actions_changelogs_since_last_run.py --preflight
         env:
@@ -119,12 +127,12 @@ jobs:
         if: ${{ !inputs.reuse_published_version }}
         run: dotnet run --project Content.Packaging client --no-wipe-release
 
-      - name: Record packaged client hash
-        shell: bash
-        if: ${{ !inputs.reuse_published_version }}
-        run: sha256sum release/SS14.Client.zip | cut -d ' ' -f 1 > "$CHANGELOG_CLIENT_HASH_FILE"
-
       - name: Prepare published changelog snapshot
+        if: ${{ !inputs.reuse_published_version }}
+        run: python3 -m Tools.changelog.snapshot --file "$CHANGELOG_FILE" --output-dir "$RUNNER_TEMP/published-changelog"
+
+      - name: Prepare reused changelog snapshot
+        if: ${{ inputs.reuse_published_version }}
         run: |
           mkdir -p "$RUNNER_TEMP/published-changelog"
           cp -- "$CHANGELOG_FILE" "$RUNNER_TEMP/published-changelog/ArcaneChangelog.yml"
@@ -146,7 +154,7 @@ jobs:
 
       - name: Verify already published version
         if: ${{ inputs.reuse_published_version }}
-        run: Tools/publish_multi_request.py --verify-only --client-sha256-file "$CHANGELOG_CLIENT_HASH_FILE"
+        run: Tools/publish_multi_request.py --verify-only --client-sha256-file "$CHANGELOG_CLIENT_HASH_FILE" --server-platform linux-x64
 
   discord:
     needs: build
@@ -198,6 +206,7 @@ jobs:
           retention-days: 90
 
       - name: Notify Discord about server update
+        if: ${{ !cancelled() && needs.build.result == 'success' }}
         continue-on-error: true
         run: Tools/actions_changelogs_since_last_run.py --publish-notification
         env:

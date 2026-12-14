@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import ast
 from datetime import datetime, timezone
+import hashlib
 import json
 import math
 import os
@@ -70,6 +71,11 @@ def main(argv=None) -> None:
     if args.restore_published_snapshot:
         restore_published_snapshot()
         return
+    if not args.publish_notification:
+        state = DeliveryState(os.environ["CHANGELOG_DELIVERY_STATE"])
+        # Even configuration/preflight failures leave an unprepared receipt. It
+        # cannot replace an authoritative state, but proves no HTTP POST was made.
+        state.save()
     if not DISCORD_WEBHOOK_URL:
         raise RuntimeError("DISCORD_WEBHOOK_URL is empty; configure CHANGELOG_DISCORD_WEBHOOK before publishing")
     discord_webhook_url()
@@ -78,10 +84,6 @@ def main(argv=None) -> None:
             send_publish_notification(session)
         return
 
-    state = DeliveryState(os.environ["CHANGELOG_DELIVERY_STATE"])
-    # Even a preflight failure leaves an unprepared receipt. It cannot replace a
-    # previous authoritative state, but proves this attempt made no HTTP POST.
-    state.save()
     version = os.environ["GITHUB_SHA"]
     run_id = os.environ["GITHUB_RUN_ID"]
     attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
@@ -103,6 +105,8 @@ def main(argv=None) -> None:
     # Validate all new cards before sending the first one.
     for entry in entries:
         list(render_entry(entry))
+    identities = [entry_key(entry) for entry in current["Entries"]]
+    state.validate_complete(current_stream, version, run_id, attempt, identities)
     if args.preflight:
         print(f"Changelog preflight passed: {len(entries)} new entries; no messages sent")
         return
@@ -110,7 +114,7 @@ def main(argv=None) -> None:
     with requests.Session() as session:
         for entry in entries:
             state.deliver_entry(entry, render_entry, lambda payload: send_discord_payload(session, payload))
-    state.complete(current_stream, version, run_id, attempt)
+    state.complete(current_stream, version, run_id, attempt, identities)
     print(f"Changelog delivery completed: {len(entries)} entries; exact snapshot saved in delivery.json")
 
 
@@ -279,6 +283,99 @@ def require_ancestor(session, repository, baseline_sha, current_sha):
         raise ValueError("The recovery baseline must be an ancestor of the current published revision")
 
 
+def recovery_checkpoints():
+    raw = os.environ.get("CHANGELOG_RECOVERY_CHECKPOINTS", "").strip()
+    if not raw:
+        return []
+    try:
+        values = json.loads(raw)
+    except ValueError:
+        raise ValueError("CHANGELOG_RECOVERY_CHECKPOINTS must be a JSON array") from None
+    if not isinstance(values, list):
+        raise ValueError("CHANGELOG_RECOVERY_CHECKPOINTS must be a JSON array")
+    result = []
+    seen = set()
+    for value in values:
+        if not isinstance(value, dict) or set(value) != {"run_id", "attempt", "artifact_id", "outcome"}:
+            raise ValueError("Each recovery checkpoint requires run_id, attempt, artifact_id and outcome")
+        if any(not re.fullmatch(r"[1-9][0-9]*", str(value[field])) for field in ("run_id", "attempt", "artifact_id")):
+            raise ValueError("Checkpoint run_id, attempt and artifact_id must be positive integers")
+        if value["outcome"] not in ("all", "none"):
+            raise ValueError("Checkpoint outcome must be all or none; partial deliveries require their original receipt")
+        checkpoint = {"run_id": str(value["run_id"]), "attempt": int(value["attempt"]),
+                      "artifact_id": int(value["artifact_id"]), "outcome": value["outcome"]}
+        key = f"{checkpoint['run_id']}:{checkpoint['attempt']}"
+        if key in seen:
+            raise ValueError("A recovery checkpoint must name each run and attempt only once")
+        seen.add(key)
+        result.append(checkpoint)
+    return result
+
+
+def apply_recovery_checkpoints(session, repository, current, runs, state, inventory):
+    """Apply operator attestations, without reconstructing a lost delivery plan."""
+    known_runs = {str(run["id"]): run for run in runs}
+    for checkpoint in recovery_checkpoints():
+        key = f"{checkpoint['run_id']}:{checkpoint['attempt']}"
+        covered = state.covered_attempts.get(key)
+        if covered is not None:
+            if any(covered.get(field) != value for field, value in checkpoint.items()):
+                raise ValueError("A recorded recovery checkpoint cannot be replaced with a different assertion")
+            # A native rerun keeps its inputs even after the source artifact expires.
+            continue
+        run = known_runs.get(checkpoint["run_id"])
+        if (run is None or run.get("status") != "completed"
+                or run.get("repository", {}).get("full_name") != repository
+                or run.get("workflow_url") != current.get("workflow_url")
+                or run.get("head_branch") != current.get("head_branch")):
+            raise ValueError("A recovery checkpoint must name a completed run of this workflow, repository and branch")
+        workflow_path(run)
+        if checkpoint["attempt"] > run.get("run_attempt", 1):
+            raise ValueError("The recovery checkpoint names an attempt that did not run")
+        if not producer_protocol(session, repository, run)["receipts"]:
+            raise ValueError("Recovery checkpoints only cover producers using delivery receipts")
+        step = delivery_attempt(session, GITHUB_API_URL, repository, run["id"], checkpoint["attempt"])
+        if step is None:
+            raise ValueError("The checkpoint has no recorded Discord attempt; its delivery cannot be established")
+        require_ancestor(session, repository, run["head_sha"], current["head_sha"])
+        artifact = next((item for item in inventory[run["id"]]
+                         if item["id"] == checkpoint["artifact_id"] and item["name"] == SNAPSHOT_ARTIFACT), None)
+        if artifact is None:
+            raise ValueError("The checkpoint artifact must be the published-changelog of its selected run")
+        try:
+            if (not isinstance(artifact.get("created_at"), str) or not isinstance(step.get("started_at"), str)
+                    or timestamp(artifact["created_at"]) > timestamp(step["started_at"])):
+                raise ValueError
+        except ValueError:
+            raise ValueError("The checkpoint artifact must have existed before its recorded Discord attempt started") from None
+        from publish_multi_request import get_public_client_hash
+        client_hash = get_public_client_hash(run["head_sha"]).lower()
+        stream = matching_published_snapshot(session, [artifact], client_hash)
+        restored = load_changelog(stream, "operator-verified packaged snapshot")
+        baseline = load_changelog(state.snapshot["changelog"], "confirmed snapshot")
+        if checkpoint["outcome"] == "none":
+            try:
+                delta = list(diff_changelog(baseline, restored))
+            except RuntimeError:
+                # A late rerun can attempt an already covered, older journal.
+                list(diff_changelog(restored, baseline))
+                delta = []
+            keys = state.payload_keys(entry_key(entry) for entry in delta)
+            if keys & state.confirmed:
+                raise ValueError("A none checkpoint contradicts known confirmed parts of this changelog")
+        else:
+            try:
+                list(diff_changelog(baseline, restored))
+            except RuntimeError:
+                # An older attestation cannot roll back a later completed snapshot.
+                list(diff_changelog(restored, baseline))
+            else:
+                state.snapshot = {"changelog": stream, "version": run["head_sha"], "run_id": str(run["id"]),
+                                  "attempt": checkpoint["attempt"], "completed_at": datetime.now(timezone.utc).isoformat()}
+        state.covered_attempts[key] = {**checkpoint, "client_sha256": client_hash,
+                                      "changelog_sha256": hashlib.sha256(stream.encode("utf-8")).hexdigest()}
+
+
 def get_last_changelog(state) -> str:
     repository = os.environ["GITHUB_REPOSITORY"]
     run_id = os.environ["GITHUB_RUN_ID"]
@@ -288,6 +385,7 @@ def get_last_changelog(state) -> str:
         if current.get("run_attempt", 1) > 1:
             runs.append(current)
         inventory = {}
+        receipt = None
         base_run_id = os.environ.get("CHANGELOG_BASE_RUN_ID")
         selected = None
         if base_run_id:
@@ -301,18 +399,25 @@ def get_last_changelog(state) -> str:
             if selected.get("head_branch") != current.get("head_branch"):
                 # Independent branch histories can contain different pending sends.
                 # Choosing their newest receipt would silently discard the other.
-                own_state = DeliveryState(state.filename)
-                if restore_receipts(session, GITHUB_API_URL, repository, runs, own_state, inventory):
-                    raise ValueError("A cross-branch baseline can only bootstrap a branch without prepared delivery receipts; recover this branch using its own baseline")
-                selected_history = list(get_past_runs(session, selected))
+                receipt = restore_receipts(session, GITHUB_API_URL, repository, runs, state, inventory)
+                if receipt:
+                    if (state.accepted_base or {}).get("run_id") != base_run_id:
+                        raise ValueError("A cross-branch baseline can only bootstrap a branch without prepared delivery receipts; recover this branch using its own baseline")
+                    selected = None
+                else:
+                    selected_history = list(get_past_runs(session, selected))
             # Include later partial sends on a bootstrap branch. Within one branch,
             # a valid newer checkpoint can supersede an older expired receipt.
             known_ids = {run["id"] for run in runs}
-            for run in [selected, *selected_history]:
+            for run in ([selected, *selected_history] if selected is not None else []):
                 if run["id"] not in known_ids:
                     runs.append(run)
                     known_ids.add(run["id"])
-        receipt = restore_receipts(session, GITHUB_API_URL, repository, runs, state, inventory)
+        if receipt is None:
+            receipt = restore_receipts(session, GITHUB_API_URL, repository, runs, state, inventory)
+        if (selected is not None and selected.get("head_branch") == current.get("head_branch")
+                and (state.accepted_base or {}).get("run_id") == base_run_id):
+            selected = None
         protocols = {}
 
         def protocol(run):
@@ -349,14 +454,15 @@ def get_last_changelog(state) -> str:
             if state.snapshot is not None:
                 list(diff_changelog(load_changelog(state.snapshot["changelog"], "confirmed snapshot"), load_changelog(baseline["changelog"], "recovery snapshot")))
             state.snapshot = baseline
+            state.accepted_base = {"run_id": str(selected["id"]), "attempt": baseline["attempt"],
+                                   "version": baseline["version"],
+                                   "changelog_sha256": hashlib.sha256(baseline["changelog"].encode("utf-8")).hexdigest()}
 
         if state.snapshot is None:
             baseline = None
             for run in sorted(runs, key=lambda member: timestamp(run_time(member)), reverse=True):
                 if baseline and timestamp(run_time(run)) < timestamp(baseline["completed_at"]):
                     break
-                if run.get("conclusion") != "success" or str(run["id"]) in IGNORED_PUBLISH_RUNS:
-                    continue
                 candidate = legacy_snapshot(run)
                 if candidate and (baseline is None or timestamp(candidate["completed_at"]) > timestamp(baseline["completed_at"])):
                     baseline = candidate
@@ -365,14 +471,17 @@ def get_last_changelog(state) -> str:
             state.snapshot = baseline
             print(f"Migrating the legacy delivered journal from run {baseline['run_id']}; old entries will not be resent")
 
-        baseline = load_changelog(state.snapshot["changelog"], "confirmed snapshot")
         boundary = receipt["created_at"] if receipt else state.snapshot["completed_at"]
+        apply_recovery_checkpoints(session, repository, current, runs, state, inventory)
+        baseline = load_changelog(state.snapshot["changelog"], "confirmed snapshot")
         for run in runs:
             if timestamp(run_time(run)) < timestamp(boundary):
                 continue
             saved = inventory[run["id"]]
             attempts = run.get("run_attempt", 1) - (run["id"] == current["id"])
             for attempt in range(1, attempts + 1):
+                if f"{run['id']}:{attempt}" in state.covered_attempts:
+                    continue
                 if any(a["name"] == f"{RECEIPT_PREFIX}{attempt}" for a in saved):
                     continue
                 step = delivery_attempt(session, GITHUB_API_URL, repository, run["id"], attempt)

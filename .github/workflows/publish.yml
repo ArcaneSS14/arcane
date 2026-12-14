@@ -55,6 +55,10 @@ jobs:
         working-directory: Tools/changelog
         run: node changelog.js --reconcile --snapshot "$GITHUB_SHA"
 
+      - name: Validate client changelog
+        if: ${{ !inputs.reuse_published_version }}
+        run: python3 -m Tools.changelog.snapshot --file "$CHANGELOG_DIR" --validate-only
+
       - name: Setup .NET Core
         if: ${{ !inputs.reuse_published_version }}
         uses: actions/setup-dotnet@v4
@@ -84,12 +88,8 @@ jobs:
         run: dotnet run --project Content.Packaging client --no-wipe-release
 
       - name: Prepare published changelog snapshot
-        shell: bash
         if: ${{ !inputs.reuse_published_version }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/published-changelog"
-          cp -- "$CHANGELOG_DIR" "$RUNNER_TEMP/published-changelog/ArcaneChangelog.yml"
-          sha256sum release/SS14.Client.zip | cut -d ' ' -f 1 > "$RUNNER_TEMP/published-changelog/client-sha256.txt"
+        run: python3 -m Tools.changelog.snapshot --file "$CHANGELOG_DIR" --output-dir "$RUNNER_TEMP/published-changelog"
 
       - name: Save packaged changelog
         if: ${{ !inputs.reuse_published_version }}
@@ -108,4 +108,4 @@ jobs:
 
       - name: Verify already published version
         if: ${{ inputs.reuse_published_version }}
-        run: Tools/publish_multi_request.py --verify-only
+        run: Tools/publish_multi_request.py --verify-only --server-platform linux-x64

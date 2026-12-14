@@ -13,7 +13,7 @@ const { randomUUID } = require("node:crypto");
 const yaml = require("js-yaml");
 const { getMedia, visibleMarkdown, withoutInlineCode } = require("./media");
 
-const Types = { add: "Add", remove: "Remove", tweak: "Tweak", fix: "Fix", bugfix: "Fix", bug: "Fix" };
+const Types = { add: "Add", feature: "Add", remove: "Remove", tweak: "Tweak", fix: "Fix", bugfix: "Fix", bug: "Fix" };
 const RepositoryRoot = path.resolve(__dirname, "../..");
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -23,9 +23,10 @@ function getChanges(body) {
     for (const line of body.split(/\r?\n/)) {
         if (/^ {0,3}#{1,6}\s/.test(line)) break;
         if (!line.trim()) continue;
-        const change = /^\s*[-*]?\s*(add|remove|tweak|fix|bugfix|bug):\s*(.+?)\s*$/i.exec(line);
+        const change = /^\s*[-*]?\s*(add|feature|remove|tweak|fix|bugfix|bug):\s*(.+?)\s*$/i.exec(line);
         if (change) {
             const message = change[2].trim();
+            if (!message) throw new Error("Changelog messages must not be empty");
             if (/^(?:(Added|Removed|Changed|Fixed) fun!|(Добавлено|Убрано|Изменено|Исправлено) веселье\.)$/i.test(message))
                 throw new Error("Replace the template changelog examples with actual changes");
             previous = { type: Types[change[1].toLowerCase()], message };
