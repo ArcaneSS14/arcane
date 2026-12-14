@@ -6,13 +6,39 @@ on:
   workflow_dispatch:
     inputs:
       reuse_published_version:
-        description: "Verify this commit already on CDN and retry Discord without uploading"
+        description: "Verify this commit on CDN and retry Discord without rebuilding"
         type: boolean
         default: false
+      published_run_id:
+        description: "For reuse: run that packaged this CDN version and saved published-changelog"
+        type: string
+        required: false
+      changelog_base_run:
+        description: "Recovery only: completed run whose entire changelog delivery is confirmed"
+        type: string
+        required: false
+      changelog_confirmed:
+        description: "Recovery only: pending message hashes confirmed present in Discord"
+        type: string
+        required: false
+      changelog_retry:
+        description: "Recovery only: pending message hashes confirmed absent from Discord"
+        type: string
+        required: false
 
 concurrency:
   group: publish-arcane
   cancel-in-progress: false
+  queue: max
+
+env:
+  CHANGELOG_FILE: ${{ vars.CHANGELOG_DIR || 'Resources/Changelog/ArcaneChangelog.yml' }}
+  CHANGELOG_REPOSITORY_FILE: ${{ vars.CHANGELOG_DIR || 'Resources/Changelog/ArcaneChangelog.yml' }}
+  CHANGELOG_BASE_RUN_ID: ${{ inputs.changelog_base_run }}
+  CHANGELOG_CONFIRMED_MESSAGES: ${{ inputs.changelog_confirmed }}
+  CHANGELOG_RETRY_MESSAGES: ${{ inputs.changelog_retry }}
+  # Historical false-green run: the changelog failed; its step details have since expired.
+  CHANGELOG_IGNORED_RUNS: "31336400112"
 
 jobs:
   build:
@@ -20,86 +46,159 @@ jobs:
     permissions:
       actions: read
       contents: read
-
+      pull-requests: read
     env:
+      GITHUB_TOKEN: ${{ github.token }}
       ROBUST_CDN_URL: http://127.0.0.1:8080/
       ROBUST_CDN_PUBLIC_URL: https://cdn.arcane-station.ru/
       NO_PROXY: 127.0.0.1,localhost
-
+      CHANGELOG_DIR: ${{ vars.CHANGELOG_DIR || 'Resources/Changelog/ArcaneChangelog.yml' }}
+      CHANGELOG_BASE_BRANCH: ${{ github.event.repository.default_branch }}
+      CHANGELOG_CLIENT_HASH_FILE: published-client-sha256.txt
+      CHANGELOG_DELIVERY_STATE: changelog-preflight.json
     steps:
-    - name: Fail if we are attempting to run on the master branch
-      if: ${{ github.ref_name == 'master' && github.repository == 'space-wizards/space-station-14' }}
-      run: exit 1
+      - name: Fail if we are attempting to run on the master branch
+        if: ${{ github.ref_name == 'master' && github.repository == 'space-wizards/space-station-14' }}
+        run: exit 1
 
-    - name: Check .NET Installation
-      if: ${{ !inputs.reuse_published_version }}
-      id: check-dotnet
-      run: |
-        if dotnet --info > /dev/null 2>&1; then
-          echo "skip=true" >> $GITHUB_ENV
-        else
-          echo "skip=false" >> $GITHUB_ENV
-        fi
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-    - uses: actions/checkout@v3.6.0
-      with:
-        submodules: 'recursive'
+      - name: Restore published snapshot
+        if: ${{ inputs.reuse_published_version }}
+        run: Tools/actions_changelogs_since_last_run.py --restore-published-snapshot
+        env:
+          CHANGELOG_PUBLISHED_RUN_ID: ${{ inputs.published_run_id }}
 
-    - name: Setup .NET Core
-      if: ${{ !inputs.reuse_published_version && env.skip == 'false' }}
-      uses: actions/setup-dotnet@v3.2.0
-      with:
-        dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        if: ${{ !inputs.reuse_published_version }}
+        with:
+          node-version: 24.x
 
-    - name: Get Engine Tag
-      if: ${{ !inputs.reuse_published_version }}
-      run: |
-        cd RobustToolbox
-        git fetch --depth=1
+      - name: Install changelog dependencies
+        if: ${{ !inputs.reuse_published_version }}
+        working-directory: Tools/changelog
+        run: npm install --ignore-scripts --no-package-lock
 
-    - name: Install dependencies
-      if: ${{ !inputs.reuse_published_version }}
-      run: dotnet restore
+      - name: Reconcile changelog for this build
+        if: ${{ !inputs.reuse_published_version }}
+        working-directory: Tools/changelog
+        run: node changelog.js --reconcile --snapshot "$GITHUB_SHA"
 
-    - name: Build Packaging
-      if: ${{ !inputs.reuse_published_version }}
-      run: dotnet build Content.Packaging --configuration Release --no-restore /m
+      - name: Check changelog delivery baseline
+        run: Tools/actions_changelogs_since_last_run.py --preflight
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.CHANGELOG_DISCORD_WEBHOOK }}
 
-    - name: Package server
-      if: ${{ !inputs.reuse_published_version }}
-      run: dotnet run --project Content.Packaging server --platform linux-x64
+      - name: Setup .NET Core
+        if: ${{ !inputs.reuse_published_version }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
 
-    - name: Package client
-      if: ${{ !inputs.reuse_published_version }}
-      run: dotnet run --project Content.Packaging client --no-wipe-release
+      - name: Get Engine Tag
+        if: ${{ !inputs.reuse_published_version }}
+        run: |
+          cd RobustToolbox
+          git fetch --depth=1
 
-    - name: Publish version
-      if: ${{ !inputs.reuse_published_version }}
-      run: Tools/publish_multi_request.py
-      env:
-        PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+      - name: Install dependencies
+        if: ${{ !inputs.reuse_published_version }}
+        run: dotnet restore
 
-    - name: Verify already published version
-      if: ${{ inputs.reuse_published_version }}
-      run: Tools/publish_multi_request.py --verify-only
+      - name: Build Packaging
+        if: ${{ !inputs.reuse_published_version }}
+        run: dotnet build Content.Packaging --configuration Release --no-restore /m
 
-    - name: Publish changelog (Discord)
-      id: publish-changelog
-      continue-on-error: true
-      run: Tools/actions_changelogs_since_last_run.py
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-        DISCORD_WEBHOOK_URL: ${{ secrets.CHANGELOG_DISCORD_WEBHOOK }}
-        CHANGELOG_FILE: ${{ vars.CHANGELOG_DIR }}
-        CHANGELOG_PUBLISH_WORKFLOWS: publish-with-changelog.yml
-        # Run #2 published successfully, but its changelog step failed.
-        CHANGELOG_IGNORED_RUNS: "31336400112"
+      - name: Package server
+        if: ${{ !inputs.reuse_published_version }}
+        run: dotnet run --project Content.Packaging server --platform linux-x64
 
-    - name: Notify Discord about server update
-      run: Tools/actions_changelogs_since_last_run.py --publish-notification
-      env:
-        DISCORD_WEBHOOK_URL: ${{ secrets.CHANGELOG_DISCORD_WEBHOOK }}
+      - name: Package client
+        if: ${{ !inputs.reuse_published_version }}
+        run: dotnet run --project Content.Packaging client --no-wipe-release
 
-    - name: Fail if changelog notification failed
-      if: ${{ steps.publish-changelog.outcome == 'failure' }}
-      run: exit 1
+      - name: Record packaged client hash
+        shell: bash
+        if: ${{ !inputs.reuse_published_version }}
+        run: sha256sum release/SS14.Client.zip | cut -d ' ' -f 1 > "$CHANGELOG_CLIENT_HASH_FILE"
+
+      - name: Prepare published changelog snapshot
+        run: |
+          mkdir -p "$RUNNER_TEMP/published-changelog"
+          cp -- "$CHANGELOG_FILE" "$RUNNER_TEMP/published-changelog/ArcaneChangelog.yml"
+          cp -- "$CHANGELOG_CLIENT_HASH_FILE" "$RUNNER_TEMP/published-changelog/client-sha256.txt"
+
+      - name: Save packaged changelog
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-changelog
+          path: ${{ runner.temp }}/published-changelog/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish version
+        if: ${{ !inputs.reuse_published_version }}
+        run: Tools/publish_multi_request.py
+        env:
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+
+      - name: Verify already published version
+        if: ${{ inputs.reuse_published_version }}
+        run: Tools/publish_multi_request.py --verify-only --client-sha256-file "$CHANGELOG_CLIENT_HASH_FILE"
+
+  discord:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      CHANGELOG_DELIVERY_STATE: delivery.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            Tools
+            .github/workflows
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install publication dependencies
+        run: python -m pip install requests PyYAML
+
+      - name: Download packaged changelog
+        uses: actions/download-artifact@v4
+        with:
+          name: published-changelog
+          path: ${{ runner.temp }}/published-changelog
+
+      - name: Restore packaged changelog
+        run: |
+          mkdir -p "$(dirname "$CHANGELOG_FILE")"
+          cp -- "$RUNNER_TEMP/published-changelog/ArcaneChangelog.yml" "$CHANGELOG_FILE"
+
+      - name: Publish changelog (Discord)
+        id: publish-changelog
+        run: Tools/actions_changelogs_since_last_run.py
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.CHANGELOG_DISCORD_WEBHOOK }}
+
+      - name: Save Discord delivery receipts
+        if: ${{ always() && steps.publish-changelog.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: changelog-delivery-${{ github.run_attempt }}
+          path: delivery.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Notify Discord about server update
+        continue-on-error: true
+        run: Tools/actions_changelogs_since_last_run.py --publish-notification
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.CHANGELOG_DISCORD_WEBHOOK }}
