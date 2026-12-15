@@ -4,6 +4,7 @@ name: Publish With Changelog
 
 on:
   workflow_dispatch:
+  workflow_call:
     inputs:
       reuse_published_version:
         description: "Verify this commit on CDN and retry Discord without rebuilding"
@@ -100,9 +101,19 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.CHANGELOG_DISCORD_WEBHOOK }}
 
-      - name: Setup .NET Core
+      - name: Check .NET SDK
+        id: check-dotnet
         if: ${{ !inputs.reuse_published_version }}
+        run: |
+          if dotnet --list-sdks | grep -q '^10\.0\.' && dotnet --version > /dev/null 2>&1; then
+            echo "installed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup .NET Core
+        if: ${{ !inputs.reuse_published_version && steps.check-dotnet.outputs.installed != 'true' }}
         uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: 10.0.x
 

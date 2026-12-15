@@ -550,5 +550,42 @@ class PackagedSnapshotTests(unittest.TestCase):
                 self.assertFalse(self.output.exists())
 
 
+class PublicationWorkflowTests(unittest.TestCase):
+    def load_workflow(self, name):
+        path = Path(__file__).resolve().parents[2] / ".github" / "workflows" / name
+        return snapshot.yaml.load(path.read_text(encoding="utf-8"), Loader=snapshot.yaml.BaseLoader)
+
+    def test_normal_publish_forms_have_no_recovery_inputs(self):
+        for name in ("publish.yml", "publish-with-changelog.yml"):
+            with self.subTest(workflow=name):
+                workflow = self.load_workflow(name)
+                self.assertFalse(workflow["on"]["workflow_dispatch"])
+
+    def test_recovery_passes_every_input_to_the_shared_publication_process(self):
+        recovery = self.load_workflow("recover-changelog.yml")
+        normal = self.load_workflow("publish-with-changelog.yml")
+        job = recovery["jobs"]["recover"]
+        self.assertEqual(job["uses"], "./.github/workflows/publish-with-changelog.yml")
+        inputs = recovery["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(set(inputs), set(normal["on"]["workflow_call"]["inputs"]))
+        self.assertEqual(set(inputs), set(job["with"]))
+        self.assertEqual(inputs["reuse_published_version"]["default"], "true")
+        for key in inputs:
+            self.assertEqual(job["with"][key], "${{ inputs." + key + " }}")
+        self.assertEqual(job["secrets"], "inherit")
+
+    def test_both_publishers_reuse_the_sdk_and_install_to_a_writable_directory(self):
+        for name in ("publish.yml", "publish-with-changelog.yml"):
+            with self.subTest(workflow=name):
+                steps = self.load_workflow(name)["jobs"]["build"]["steps"]
+                check = next(step for step in steps if step.get("id") == "check-dotnet")
+                setup = next(step for step in steps if step.get("uses", "").startswith("actions/setup-dotnet@"))
+                restore = next(step for step in steps if step.get("run") == "dotnet restore")
+                self.assertLess(steps.index(check), steps.index(setup))
+                self.assertLess(steps.index(setup), steps.index(restore))
+                self.assertIn("steps.check-dotnet.outputs.installed != 'true'", setup["if"])
+                self.assertEqual(setup["env"]["DOTNET_INSTALL_DIR"], "${{ runner.temp }}/dotnet")
+
+
 if __name__ == "__main__":
     unittest.main()

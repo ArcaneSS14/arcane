@@ -457,6 +457,25 @@ class DeliveryHistoryTest(unittest.TestCase):
         self.assertEqual([e["id"] for e in publisher.diff_changelog(publisher.load_changelog(baseline, "fixture"), current)], list(range(351, 364)))
         self.assertEqual(state.snapshot["changelog"], old)
 
+    def test_expired_steps_do_not_promote_a_metadata_update_to_a_new_delivery(self):
+        old = self.add_run(history_run(1, 1, updated_at="2026-11-19T10:00:00Z"), journal(entry()))
+        latest = self.add_run(history_run(2, 14), journal(entry(), entry(id=2)))
+        self.steps.clear()
+        state = DeliveryState(self.filename)
+        self.assertEqual(publisher.get_last_changelog(state), self.documents[latest["head_sha"]])
+        self.assertEqual(state.snapshot["run_id"], str(latest["id"]))
+        self.assertNotEqual(state.snapshot["completed_at"], old["updated_at"])
+
+    def test_expired_steps_use_the_actual_rerun_start_before_metadata_updates(self):
+        self.add_run(history_run(1, 14), journal(entry()))
+        latest = self.add_run(history_run(2, 1, run_attempt=2,
+            run_started_at="2026-11-15T10:00:00Z", updated_at="2026-11-19T10:00:00Z"),
+            journal(entry(), entry(id=2)))
+        self.steps.clear()
+        state = DeliveryState(self.filename)
+        self.assertEqual(publisher.get_last_changelog(state), self.documents[latest["head_sha"]])
+        self.assertEqual(state.snapshot["completed_at"], latest["run_started_at"])
+
     def test_cleaned_legacy_steps_preserve_success_but_failed_cl_step_is_excluded(self):
         old = self.add_run(history_run(1, 1), journal(entry()))
         self.steps.pop((1, 1))
@@ -537,6 +556,21 @@ class DeliveryHistoryTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "previously published PRs"):
                 publisher.get_last_changelog(DeliveryState(self.filename))
 
+    def test_normal_and_recovery_runs_share_confirmed_delivery_history(self):
+        previous = self.add_run(history_run(2, 2))
+        exact = journal(entry(), entry(id=2))
+        self.add_receipt(previous, {"prepared": True, "snapshot": snapshot(previous, exact)})
+        for current_path, previous_path in (
+                (publisher.CHANGELOG_WORKFLOW_PATH, publisher.RECOVERY_WORKFLOW_PATH),
+                (publisher.RECOVERY_WORKFLOW_PATH, publisher.CHANGELOG_WORKFLOW_PATH)):
+            with self.subTest(current=current_path):
+                self.current.update(path=current_path, workflow_url="current-workflow")
+                previous.update(path=previous_path, workflow_url="peer-workflow")
+                with patch.dict(os.environ, {"CHANGELOG_BASE_RUN_ID": str(previous["id"])}):
+                    state = DeliveryState(self.filename)
+                    self.assertEqual(publisher.get_last_changelog(state), exact)
+                self.assertEqual(state.snapshot["run_id"], str(previous["id"]))
+
     def test_preflight_does_not_advance_the_completed_snapshot(self):
         legacy = self.add_run(history_run(1, 1), journal(entry()))
         path = self.directory / "ArcaneChangelog.yml"
@@ -602,12 +636,51 @@ class PublicationProtocolTest(unittest.TestCase):
         same = history_run(2, 2, conclusion="failure")
         foreign = history_run(3, 3, head_branch="other")
         session = Mock()
-        session.get.side_effect = [response(data={"workflow_runs": [foreign]}, links={"next": {"url": "https://api.github.com/page2"}}), response(data={"workflow_runs": [same]})]
+        session.get.side_effect = [
+            response(data={"workflow_runs": [foreign]}, links={"next": {"url": "https://api.github.com/page2"}}),
+            response(data={"workflow_runs": [same]}), response(404),
+        ]
         self.assertEqual(list(publisher.get_past_runs(session, current)), [same])
         params = session.get.call_args_list[0].kwargs["params"]
         self.assertEqual(params["branch"], "master")
         self.assertNotIn("created", params)
         self.assertNotIn("status", params)
+
+    def test_normal_and_recovery_histories_are_paginated_together(self):
+        for current_path, peer_path in (
+                (publisher.CHANGELOG_WORKFLOW_PATH, publisher.RECOVERY_WORKFLOW_PATH),
+                (publisher.RECOVERY_WORKFLOW_PATH, publisher.CHANGELOG_WORKFLOW_PATH)):
+            with self.subTest(current=current_path):
+                current = history_run(99, 20, path=current_path)
+                peer = history_run(2, 2, path=peer_path, workflow_url="peer-workflow")
+                foreign = history_run(3, 3, path=".github/workflows/unrelated.yml", workflow_url="unrelated-workflow")
+                session = Mock()
+                session.get.side_effect = [response(data={"workflow_runs": []}),
+                    response(data={"workflow_runs": [peer, foreign]}, links={"next": {"url": "https://api.github.com/page2"}}),
+                    response(data={"workflow_runs": [history_run(4, 4, path=peer_path, workflow_url="peer-workflow")]})]
+                self.assertEqual([run["id"] for run in publisher.get_past_runs(session, current)], [2, 4])
+                self.assertIn(peer_path.rsplit("/", 1)[-1], session.get.call_args_list[1].args[0])
+                self.assertEqual(session.get.call_args_list[1].kwargs["params"]["branch"], "master")
+
+    def test_recovery_protocol_is_read_from_its_reusable_producer_at_the_same_sha(self):
+        run = history_run(1, 1, path=publisher.RECOVERY_WORKFLOW_PATH)
+        wrapper = f"jobs:\n  recover:\n    uses: ./{publisher.CHANGELOG_WORKFLOW_PATH}\n"
+        reusable = "env:\n  CHANGELOG_DELIVERY_STATE: delivery.json\njobs:\n  build:\n    steps:\n    - uses: actions/upload-artifact@v4\n      with:\n        name: published-changelog\n"
+        with patch.object(publisher, "file_at_revision", side_effect=[wrapper, reusable]) as read:
+            mode = publisher.producer_protocol(Mock(), "ArcaneSS14/arcane", run)
+        self.assertTrue(mode["receipts"])
+        self.assertTrue(mode["snapshot"])
+        self.assertEqual([call.args[2] for call in read.call_args_list], [publisher.RECOVERY_WORKFLOW_PATH, publisher.CHANGELOG_WORKFLOW_PATH])
+        self.assertTrue(all(call.args[-1] == run["head_sha"] for call in read.call_args_list))
+
+    def test_a_missing_recovery_history_page_cannot_be_treated_as_an_absent_workflow(self):
+        session = Mock()
+        missing = response(404)
+        missing.raise_for_status.side_effect = publisher.requests.HTTPError("history page missing")
+        session.get.side_effect = [response(data={"workflow_runs": []}),
+            response(data={"workflow_runs": []}, links={"next": {"url": "https://api.github.com/page2"}}), missing]
+        with self.assertRaisesRegex(publisher.requests.HTTPError, "history page missing"):
+            list(publisher.get_past_runs(session, history_run(99, 20)))
 
     def test_missing_legacy_journal_is_an_error_not_an_empty_baseline(self):
         session = Mock()
@@ -760,6 +833,15 @@ class MissingReceiptCheckpointTest(unittest.TestCase):
         self.assertEqual(saved["snapshot"]["changelog"], self.exact)
         self.assertEqual(saved["covered_attempts"]["2:1"]["artifact_id"], 201)
         self.assertEqual(saved["covered_attempts"]["2:1"]["client_sha256"], "a" * 64)
+
+    def test_recovery_workflow_can_confirm_a_normal_publish_attempt(self):
+        self.current.update(path=publisher.RECOVERY_WORKFLOW_PATH, workflow_url="recovery-workflow")
+        with self.checkpoint_env():
+            publisher.main(["--preflight"])
+        self.session.post.assert_not_called()
+        saved = json.loads(self.filename.read_text(encoding="utf-8"))
+        self.assertEqual(saved["snapshot"]["changelog"], self.exact)
+        self.assertEqual(saved["covered_attempts"]["2:1"]["artifact_id"], 201)
 
     def test_none_keeps_old_baseline_and_delivers_the_verified_absent_delta(self):
         with self.checkpoint_env(outcome="none"):

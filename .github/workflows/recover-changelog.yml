@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Recover Changelog
+
+on:
+  workflow_dispatch:
+    inputs:
+      reuse_published_version:
+        description: "Retry Discord for an existing CDN version without rebuilding"
+        type: boolean
+        default: true
+      published_run_id:
+        description: "For reuse: run that saved the exact published-changelog snapshot"
+        type: string
+        required: false
+      changelog_base_run:
+        description: "Completed run whose entire changelog delivery is confirmed"
+        type: string
+        required: false
+      changelog_confirmed:
+        description: "Pending message hashes verified present in Discord"
+        type: string
+        required: false
+      changelog_retry:
+        description: "Pending message hashes verified absent from Discord"
+        type: string
+        required: false
+      changelog_checkpoints:
+        description: "JSON of missing-receipt attempts verified against Discord; see Tools/changelog/README.md"
+        type: string
+        required: false
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  recover:
+    uses: ./.github/workflows/publish-with-changelog.yml
+    with:
+      reuse_published_version: ${{ inputs.reuse_published_version }}
+      published_run_id: ${{ inputs.published_run_id }}
+      changelog_base_run: ${{ inputs.changelog_base_run }}
+      changelog_confirmed: ${{ inputs.changelog_confirmed }}
+      changelog_retry: ${{ inputs.changelog_retry }}
+      changelog_checkpoints: ${{ inputs.changelog_checkpoints }}
+    secrets: inherit

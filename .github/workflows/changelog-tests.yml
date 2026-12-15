@@ -41,7 +41,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: Tools
+          sparse-checkout: |
+            Tools
+            .github/workflows
       - uses: actions/setup-node@v4
         with:
           node-version: 24.x

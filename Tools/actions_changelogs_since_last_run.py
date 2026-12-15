@@ -53,7 +53,10 @@ PUBLISH_ROLE_ID = os.environ.get("CHANGELOG_PUBLISH_ROLE_ID", "15129015336779162
 PUBLISH_EMBED_COLOR = int(os.environ.get("PUBLISH_EMBED_COLOR", "57F287"), 16)
 WEBHOOK_USERNAME = os.environ.get("CHANGELOG_WEBHOOK_USERNAME")
 WEBHOOK_AVATAR_URL = os.environ.get("CHANGELOG_WEBHOOK_AVATAR_URL")
-PUBLISH_WORKFLOW_PATHS = frozenset({".github/workflows/publish.yml", ".github/workflows/publish-with-changelog.yml"})
+CHANGELOG_WORKFLOW_PATH = ".github/workflows/publish-with-changelog.yml"
+RECOVERY_WORKFLOW_PATH = ".github/workflows/recover-changelog.yml"
+CHANGELOG_WORKFLOW_PATHS = frozenset({CHANGELOG_WORKFLOW_PATH, RECOVERY_WORKFLOW_PATH})
+PUBLISH_WORKFLOW_PATHS = CHANGELOG_WORKFLOW_PATHS | {".github/workflows/publish.yml"}
 
 
 def main(argv=None) -> None:
@@ -194,16 +197,33 @@ def get_past_runs(session, current):
     There is no cutoff at current.created_at: a rerun of an old workflow must see
     newer deliveries. Receipts are ordered by their own artifact timestamps.
     """
-    url = f"{current['workflow_url']}/runs"
-    params = {"per_page": 100, "branch": current["head_branch"]}
-    while url:
-        response = session.get(url, params=params, timeout=HTTP_TIMEOUT_SECONDS)
-        response.raise_for_status()
-        for run in response.json()["workflow_runs"]:
-            if run["id"] != current["id"] and run["status"] == "completed" and run.get("head_branch") == current.get("head_branch"):
-                yield run
-        url = response.links.get("next", {}).get("url")
-        params = None
+    urls = [f"{current['workflow_url']}/runs"]
+    current_path = current.get("path", "").split("@", 1)[0]
+    if current_path in CHANGELOG_WORKFLOW_PATHS:
+        repository = current["repository"]["full_name"]
+        peer = next(path for path in CHANGELOG_WORKFLOW_PATHS if path != current_path)
+        urls.append(f"{GITHUB_API_URL}/repos/{repository}/actions/workflows/{peer.rsplit('/', 1)[-1]}/runs")
+    for index, url in enumerate(urls):
+        params = {"per_page": 100, "branch": current["head_branch"]}
+        while url:
+            response = session.get(url, params=params, timeout=HTTP_TIMEOUT_SECONDS)
+            # The recovery workflow does not exist in pre-migration histories.
+            if index and params is not None and response.status_code == 404:
+                break
+            response.raise_for_status()
+            for run in response.json()["workflow_runs"]:
+                if (run["id"] != current["id"] and run["status"] == "completed"
+                        and run.get("head_branch") == current.get("head_branch")
+                        and same_delivery_workflow(run, current)):
+                    yield run
+            url = response.links.get("next", {}).get("url")
+            params = None
+
+
+def same_delivery_workflow(run, current):
+    return (run.get("workflow_url") == current.get("workflow_url")
+            or {run.get("path", "").split("@", 1)[0], current.get("path", "").split("@", 1)[0]}
+            == CHANGELOG_WORKFLOW_PATHS)
 
 
 def file_at_revision(session, repository, path, sha):
@@ -225,6 +245,10 @@ def workflow_path(run):
 def producer_protocol(session, repository, run):
     """Inspect the producer revision; missing artifacts never prove a legacy run."""
     workflow = yaml.safe_load(file_at_revision(session, repository, workflow_path(run), run["head_sha"]))
+    if (isinstance(workflow, dict) and isinstance(workflow.get("jobs"), dict) and any(
+            job.get("uses") == f"./{CHANGELOG_WORKFLOW_PATH}"
+            for job in workflow.get("jobs", {}).values())):
+        workflow = yaml.safe_load(file_at_revision(session, repository, CHANGELOG_WORKFLOW_PATH, run["head_sha"]))
     if not isinstance(workflow, dict) or not isinstance(workflow.get("jobs"), dict):
         raise RuntimeError("Cannot establish the publication protocol of the historical workflow")
     environments = [workflow.get("env", {})]
@@ -263,6 +287,7 @@ def get_last_changelog_by_sha(session, sha, repository):
 
 
 def run_time(run):
+    """An upper bound for scanning history, not the time of a delivery."""
     return run.get("updated_at", run["created_at"])
 
 
@@ -325,7 +350,7 @@ def apply_recovery_checkpoints(session, repository, current, runs, state):
         run = known_runs.get(checkpoint["run_id"])
         if (run is None or run.get("status") != "completed"
                 or run.get("repository", {}).get("full_name") != repository
-                or run.get("workflow_url") != current.get("workflow_url")
+                or not same_delivery_workflow(run, current)
                 or run.get("head_branch") != current.get("head_branch")):
             raise ValueError("A recovery checkpoint must name a completed run of this workflow, repository and branch")
         workflow_path(run)
@@ -391,7 +416,7 @@ def get_last_changelog(state) -> str:
                 raise ValueError("CHANGELOG_BASE_RUN_ID must be a run ID")
             selected = get_current_run(session, repository, base_run_id)
             if (selected.get("repository", {}).get("full_name", repository) != repository or selected["status"] != "completed"
-                    or selected.get("workflow_url") != current.get("workflow_url")):
+                    or not same_delivery_workflow(selected, current)):
                 raise ValueError("The recovery baseline must be a completed run of this publication workflow and repository")
             selected_history = []
             if selected.get("head_branch") != current.get("head_branch"):
@@ -442,8 +467,11 @@ def get_last_changelog(state) -> str:
                     raise RuntimeError("The selected legacy run has no successful changelog delivery")
                 return None
             stream = get_last_changelog_by_sha(session, run["head_sha"], repository)
+            # Metadata updates are not new deliveries. When step details expire,
+            # use the actual attempt's start rather than updated_at.
+            delivered_at = (step or {}).get("completed_at") or run.get("run_started_at") or run["created_at"]
             return {"changelog": stream, "version": run["head_sha"], "run_id": str(run["id"]),
-                    "attempt": run.get("run_attempt", 1), "completed_at": (step or {}).get("completed_at") or run_time(run)}
+                    "attempt": run.get("run_attempt", 1), "completed_at": delivered_at}
 
         if selected is not None:
             selected_state = DeliveryState(state.filename)
