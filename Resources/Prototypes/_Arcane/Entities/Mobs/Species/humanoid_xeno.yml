@@ -1,5 +1,5 @@
 - type: entity
-  parent: BaseMobSpeciesOrganic
+  parent: BaseMobSpeciesXeno
   id: BaseMobHumanoidXeno
   name: Urist McXeno
   abstract: true
@@ -166,9 +166,6 @@
     - DoorBumpOpener
     - AnomalyHost
     - HumanoidXeno
-  - !type:RemoveComponents
-    components:
-    - Respirator
 
 - type: entity
   parent: BaseSpeciesDummy
