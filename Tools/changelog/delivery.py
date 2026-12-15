@@ -32,6 +32,10 @@ class RejectedDelivery(RuntimeError):
     """Discord explicitly rejected a request without creating its message."""
 
 
+class DeliveryHistoryUnavailable(RuntimeError):
+    """Missing job details cannot prove that a Discord send was skipped."""
+
+
 def message_key(payload):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -272,6 +276,8 @@ def read_artifact(session, artifact, filename, archive=None):
 def delivery_attempt(session, api, repository, run_id, attempt):
     """Find an attempted send, including a job cancelled while that step ran."""
     page = 1
+    available = False
+    incomplete = False
     while True:
         response = session.get(
             f"{api}/repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs",
@@ -280,12 +286,18 @@ def delivery_attempt(session, api, repository, run_id, attempt):
         response.raise_for_status()
         jobs = response.json()["jobs"]
         for job in jobs:
+            if job.get("steps") or job.get("conclusion") == "skipped":
+                available = True
+            else:
+                incomplete = True
             for step in job.get("steps", []):
                 if step["name"] != DELIVERY_STEP_NAME or step.get("conclusion") == "skipped":
                     continue
                 if step.get("conclusion") is not None or step.get("started_at") or step.get("status") == "in_progress":
                     return step
         if len(jobs) < 100:
+            if not available or incomplete:
+                raise DeliveryHistoryUnavailable(f"Run {run_id} attempt {attempt} has no complete job history")
             return None
         page += 1
 

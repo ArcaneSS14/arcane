@@ -37,7 +37,8 @@ import yaml
 
 from changelog.delivery import (
     RECEIPT_PREFIX, SNAPSHOT_ARTIFACT, SNAPSHOT_FILENAME,
-    DeliveryState, RejectedDelivery, artifacts, delivery_attempt, open_artifact, read_artifact, restore_receipts,
+    DeliveryHistoryUnavailable, DeliveryState, RejectedDelivery,
+    artifacts, delivery_attempt, open_artifact, read_artifact, restore_receipts,
 )
 from changelog.discord import link_fallback, render_entry
 
@@ -208,7 +209,8 @@ def get_past_runs(session, current):
         while url:
             response = session.get(url, params=params, timeout=HTTP_TIMEOUT_SECONDS)
             # The recovery workflow does not exist in pre-migration histories.
-            if index and params is not None and response.status_code == 404:
+            if (index and peer == RECOVERY_WORKFLOW_PATH and params is not None
+                    and response.status_code == 404):
                 break
             response.raise_for_status()
             for run in response.json()["workflow_runs"]:
@@ -459,7 +461,10 @@ def get_last_changelog(state) -> str:
             mode = protocol(run)
             if mode["receipts"] or mode["snapshot"] or mode["generated"]:
                 return None
-            step = delivery_attempt(session, GITHUB_API_URL, repository, run["id"], run.get("run_attempt", 1))
+            try:
+                step = delivery_attempt(session, GITHUB_API_URL, repository, run["id"], run.get("run_attempt", 1))
+            except DeliveryHistoryUnavailable:
+                step = None
             if ((step and step.get("conclusion") != "success")
                     or (not step and run.get("conclusion") != "success")
                     or str(run["id"]) in IGNORED_PUBLISH_RUNS):
@@ -515,8 +520,17 @@ def get_last_changelog(state) -> str:
                     continue
                 if any(a["name"] == f"{RECEIPT_PREFIX}{attempt}" for a in saved):
                     continue
-                step = delivery_attempt(session, GITHUB_API_URL, repository, run["id"], attempt)
+                try:
+                    step = delivery_attempt(session, GITHUB_API_URL, repository, run["id"], attempt)
+                except DeliveryHistoryUnavailable:
+                    if protocol(run)["receipts"]:
+                        raise RuntimeError(f"Run {run['id']} attempt {attempt} has no receipt and its job history is unavailable; inspect the channel before recovery") from None
+                    # An expired legacy attempt is safe only if its journal is
+                    # already covered by the confirmed baseline below.
+                    step = {}
                 if step is None:
+                    if run.get("conclusion") == "success" and protocol(run)["receipts"]:
+                        raise RuntimeError(f"Run {run['id']} attempt {attempt} succeeded but has no receipt or recorded Discord step; inspect the channel before recovery")
                     continue
                 delivered_at = step.get("completed_at")
                 if delivered_at and run_boundary and timestamp(delivered_at) <= timestamp(run_boundary):

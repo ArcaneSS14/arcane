@@ -476,6 +476,15 @@ class DeliveryHistoryTest(unittest.TestCase):
         self.assertEqual(publisher.get_last_changelog(state), self.documents[latest["head_sha"]])
         self.assertEqual(state.snapshot["completed_at"], latest["run_started_at"])
 
+    def test_expired_legacy_jobs_keep_the_latest_delivered_journal(self):
+        self.add_run(history_run(1, 1, updated_at="2026-11-19T10:00:00Z"), journal(entry()))
+        latest = self.add_run(history_run(2, 14), journal(entry(), entry(id=2)))
+        self.api.get.return_value = response(data={"jobs": []})
+        with patch.object(publisher, "delivery_attempt", side_effect=delivery.delivery_attempt):
+            state = DeliveryState(self.filename)
+            self.assertEqual(publisher.get_last_changelog(state), self.documents[latest["head_sha"]])
+        self.assertEqual(state.snapshot["run_id"], str(latest["id"]))
+
     def test_cleaned_legacy_steps_preserve_success_but_failed_cl_step_is_excluded(self):
         old = self.add_run(history_run(1, 1), journal(entry()))
         self.steps.pop((1, 1))
@@ -511,6 +520,46 @@ class DeliveryHistoryTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "attempt 1.*no receipt"):
             publisher.get_last_changelog(DeliveryState(self.filename))
         self.assertTrue(all(call.args[1] != modern["head_sha"] for call in self.mocks[-1].call_args_list))
+
+    def test_expired_job_history_cannot_hide_a_modern_delivery_without_its_receipt(self):
+        self.add_run(history_run(1, 1), journal(entry()))
+        modern = self.add_run(history_run(2, 2))
+        self.protocols[2] = {"receipts": True, "snapshot": True, "generated": True}
+        path = self.directory / "ArcaneChangelog.yml"
+        path.write_text(journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43")), encoding="utf-8")
+        self.api.get.return_value = response(data={"jobs": []})
+
+        def attempt(session, api, repository, run_id, number):
+            if run_id == modern["id"]:
+                return delivery.delivery_attempt(session, api, repository, run_id, number)
+            return self.steps.get((run_id, number))
+
+        for conclusion in ("success", "failure"):
+            modern["conclusion"] = conclusion
+            with self.subTest(conclusion=conclusion), \
+                 patch.object(publisher, "delivery_attempt", side_effect=attempt), \
+                 patch.object(publisher, "CHANGELOG_FILE", str(path)), \
+                 patch.object(publisher, "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/test-token"), \
+                 patch.object(publisher.requests, "Session") as session:
+                with self.assertRaisesRegex(RuntimeError, "no receipt.*job history"):
+                    publisher.main(["--preflight"])
+                session.assert_not_called()
+                self.assertFalse(json.loads(self.filename.read_text(encoding="utf-8"))["prepared"])
+
+    def test_a_proven_skipped_modern_delivery_does_not_block_the_next_publish(self):
+        previous = self.add_run(history_run(1, 1), journal(entry()))
+        modern = self.add_run(history_run(2, 2, conclusion="failure"))
+        self.protocols[2] = {"receipts": True, "snapshot": True, "generated": True}
+        self.steps.pop((2, 1))
+        self.assertEqual(publisher.get_last_changelog(DeliveryState(self.filename)), self.documents[previous["head_sha"]])
+
+    def test_a_successful_modern_run_cannot_claim_no_delivery_without_its_receipt(self):
+        self.add_run(history_run(1, 1), journal(entry()))
+        self.add_run(history_run(2, 2))
+        self.protocols[2] = {"receipts": True, "snapshot": True, "generated": True}
+        self.steps.pop((2, 1))
+        with self.assertRaisesRegex(RuntimeError, "succeeded but has no receipt"):
+            publisher.get_last_changelog(DeliveryState(self.filename))
 
     def test_preflight_failure_receipt_does_not_hide_an_earlier_missing_send_receipt(self):
         self.add_run(history_run(1, 1), journal(entry()))
@@ -682,6 +731,32 @@ class PublicationProtocolTest(unittest.TestCase):
         with self.assertRaisesRegex(publisher.requests.HTTPError, "history page missing"):
             list(publisher.get_past_runs(session, history_run(99, 20)))
 
+    def test_recovery_cannot_ignore_an_unavailable_normal_publish_history(self):
+        current = history_run(99, 20, path=publisher.RECOVERY_WORKFLOW_PATH)
+        missing = response(404)
+        missing.raise_for_status.side_effect = publisher.requests.HTTPError("normal publication history missing")
+        session = Mock()
+        session.get.side_effect = [response(data={"workflow_runs": []}), missing]
+        with self.assertRaisesRegex(publisher.requests.HTTPError, "normal publication history missing"):
+            list(publisher.get_past_runs(session, current))
+
+    def test_unavailable_jobs_are_not_proof_that_delivery_was_skipped(self):
+        for jobs in ([], [{"steps": [], "conclusion": "success"}],
+                     [{"steps": [{"name": "Checkout"}]}, {"steps": [], "conclusion": "failure"}]):
+            with self.subTest(jobs=jobs):
+                session = Mock()
+                session.get.return_value = response(data={"jobs": jobs})
+                with self.assertRaises(delivery.DeliveryHistoryUnavailable):
+                    delivery.delivery_attempt(session, "https://api.github.com", "ArcaneSS14/arcane", 1, 1)
+
+    def test_skipped_discord_job_with_a_failed_build_proves_no_delivery_was_attempted(self):
+        session = Mock()
+        session.get.return_value = response(data={"jobs": [
+            {"conclusion": "failure", "steps": [{"name": "Setup .NET Core", "conclusion": "failure"}]},
+            {"conclusion": "skipped", "steps": []},
+        ]})
+        self.assertIsNone(delivery.delivery_attempt(session, "https://api.github.com", "ArcaneSS14/arcane", 1, 1))
+
     def test_missing_legacy_journal_is_an_error_not_an_empty_baseline(self):
         session = Mock()
         failed = response(404)
@@ -788,6 +863,69 @@ class DeliveryRecoveryTest(unittest.TestCase):
                 self.assertEqual(session.post.call_count, 1)
                 self.assertFalse(session.post.call_args.kwargs["allow_redirects"])
                 self.assertEqual(len(state.pending), 1)
+
+
+class SharedWorkflowHistoryIntegrationTest(unittest.TestCase):
+    def run_preflight(self, current_path, previous_path, pending=()):
+        api = publisher.GITHUB_API_URL
+        repository = "ArcaneSS14/arcane"
+        current = history_run(99, 20, path=current_path, status="in_progress")
+        previous = history_run(2, 2, path=previous_path, workflow_url=f"{api}/repos/{repository}/actions/workflows/8")
+        receipt = {"prepared": True, "snapshot": snapshot(previous, journal(entry())), "pending": list(pending)}
+        artifact = {"id": 21, "name": "changelog-delivery-1", "created_at": previous["updated_at"],
+            "archive_download_url": f"{api}/repos/{repository}/actions/artifacts/21/zip",
+            "workflow_run": {field: previous[field] for field in ("id", "head_branch", "head_sha")}}
+        peer_url = f"{api}/repos/{repository}/actions/workflows/{previous_path.rsplit('/', 1)[-1]}/runs"
+        requested = []
+
+        def get(url, **kwargs):
+            requested.append(url)
+            if url == f"{api}/repos/{repository}/actions/runs/99":
+                return response(data=current)
+            if url == f"{current['workflow_url']}/runs":
+                return response(data={"workflow_runs": []})
+            if url == peer_url:
+                return response(data={"workflow_runs": [previous]})
+            if url == f"{api}/repos/{repository}/actions/artifacts":
+                self.assertEqual(kwargs["params"]["name"], "changelog-delivery-1")
+                return response(data={"artifacts": [artifact]})
+            if url == artifact["archive_download_url"]:
+                return archive_response({"delivery.json": json.dumps(receipt)})
+            raise AssertionError(f"Unexpected GitHub request: {url}")
+
+        session = MagicMock()
+        session.__enter__.return_value = session
+        session.get.side_effect = get
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "ArcaneChangelog.yml"
+            source.write_text(journal(entry(), entry(id=2, url="https://github.com/ArcaneSS14/arcane/pull/43")), encoding="utf-8")
+            state = Path(directory) / "delivery.json"
+            with patch.dict(os.environ, {"GITHUB_REPOSITORY": repository, "GITHUB_RUN_ID": "99",
+                    "GITHUB_SHA": current["head_sha"], "GITHUB_TOKEN": "mock", "CHANGELOG_DELIVERY_STATE": str(state)}, clear=True), \
+                 patch.object(publisher, "github_session", return_value=session), \
+                 patch.object(publisher, "CHANGELOG_FILE", str(source)), \
+                 patch.object(publisher, "DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/123/test-token"), \
+                 patch.object(publisher.requests, "Session") as discord:
+                if pending:
+                    with self.assertRaisesRegex(RuntimeError, "previous Discord delivery is uncertain"):
+                        publisher.main(["--preflight"])
+                else:
+                    publisher.main(["--preflight"])
+                discord.assert_not_called()
+            restored = json.loads(state.read_text(encoding="utf-8"))
+        session.post.assert_not_called()
+        self.assertIn(peer_url, requested)
+        self.assertEqual(restored["snapshot"]["run_id"], str(previous["id"]))
+        self.assertEqual(restored["pending"], list(pending))
+
+    def test_both_entry_points_restore_the_peer_receipt_through_real_history_and_zip_readers(self):
+        for current, previous in ((publisher.CHANGELOG_WORKFLOW_PATH, publisher.RECOVERY_WORKFLOW_PATH),
+                                  (publisher.RECOVERY_WORKFLOW_PATH, publisher.CHANGELOG_WORKFLOW_PATH)):
+            with self.subTest(current=current):
+                self.run_preflight(current, previous)
+
+    def test_an_uncertain_recovery_receipt_blocks_the_next_normal_publish_before_sending(self):
+        self.run_preflight(publisher.CHANGELOG_WORKFLOW_PATH, publisher.RECOVERY_WORKFLOW_PATH, pending=("a" * 64,))
 
 
 class MissingReceiptCheckpointTest(unittest.TestCase):
