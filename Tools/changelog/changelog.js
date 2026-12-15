@@ -92,10 +92,28 @@ function readChangelog(filePath) {
 }
 
 function appendChangelog(filePath, original, entries) {
-    const separator = original.content.endsWith("\n") ? "" : "\n";
-    const content = original.content + separator + yaml.dump(entries, { indent: 2 });
-    const parsed = yaml.load(content);
-    if (JSON.stringify(parsed.Entries) !== JSON.stringify([...original.data.Entries, ...entries]))
+    const header = /^(?:\uFEFF)?Entries: *(?:#.*)?(\r?\n)/m.exec(original.content);
+    if (!header)
+        throw new Error("Expected Entries to be a block sequence in " + filePath);
+
+    const start = header.index + header[0].length;
+    const tail = original.content.slice(start);
+    const first = /^(?: *(?:#.*)?\r?\n)*( *)-(?=\s|$)[^\r\n]*(?:\r?\n|$)/.exec(tail);
+    if (!first)
+        throw new Error("Cannot locate the start of Entries in " + filePath);
+
+    const indent = first[1];
+    // Stop at the next key or document end, leaving the original text untouched.
+    const boundary = new RegExp("^ {0," + indent.length + "}(?!-(?:\\s|$))[^ \\t\\r\\n#]", "m");
+    const next = tail.slice(first[0].length).search(boundary);
+    const offset = next < 0 ? original.content.length : start + first[0].length + next;
+    const before = original.content.slice(0, offset);
+    const newline = header[1];
+    const separator = before.endsWith("\n") ? "" : newline;
+    const added = yaml.dump(entries, { indent: 2 }).replace(/^(?=.)/gm, indent).replace(/\n/g, newline);
+    const content = before + separator + added + original.content.slice(offset);
+    const expected = { ...original.data, Entries: [...original.data.Entries, ...entries] };
+    if (JSON.stringify(yaml.load(content)) !== JSON.stringify(expected))
         throw new Error("Cannot append entries without changing the existing journal");
     const temporary = filePath + "." + randomUUID() + ".tmp";
     try {

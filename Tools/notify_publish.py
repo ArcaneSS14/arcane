@@ -4,7 +4,7 @@ import json
 import os
 import re
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
@@ -38,7 +38,9 @@ def main():
     if role:
         payload["content"] = f"<@&{role}>"
         payload["allowed_mentions"]["roles"] = [role]
-    request = Request(target._replace(query="wait=true", fragment="").geturl(),
+    query = [(key, value) for key, value in parse_qsl(target.query, keep_blank_values=True) if key != "wait"]
+    query.append(("wait", "true"))
+    request = Request(target._replace(query=urlencode(query), fragment="").geturl(),
                       data=json.dumps(payload).encode(),
                       headers={"Content-Type": "application/json", "User-Agent": "Arcane-Release-Notifier"})
     try:

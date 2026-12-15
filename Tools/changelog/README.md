@@ -6,4 +6,4 @@ Use one visible `:cl:` or 🆑 block with `add:`, `remove:`, `tweak:` or `fix:` 
 
 Publish packages the checked-in journal and checks the local client ZIP before upload. It does not collect changelog entries or check Discord delivery history. After upload, only the public manifest is checked; public ZIPs are not downloaded again. The existing Publish With Changelog entry point sends the normal build notice after successful publication; it no longer sends individual changelog cards.
 
-Local collector check: from `Tools/changelog`, install the declared dependencies and run `npm test`. For a read-only rehearsal call `node Tools/changelog/changelog.js --dry-run --snapshot <full SHA>` from the checkout with `GITHUB_REPOSITORY` set.
+The collector is tested locally, not in PR CI. Use a block list for `Entries`. Local collector check: from `Tools/changelog`, install the declared dependencies and run `npm test`. For a read-only rehearsal call `node Tools/changelog/changelog.js --dry-run --snapshot <full SHA>` from the checkout with `GITHUB_REPOSITORY` set.

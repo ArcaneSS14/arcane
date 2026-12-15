@@ -14,6 +14,7 @@ import re
 import time
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import urlsplit
 
 import requests
 
@@ -95,6 +96,7 @@ def publish(session: requests.Session, fork_id: str, version: str, files: Iterab
 
 def wait_for_manifest(fork_id: str, version: str, platforms: set[str]) -> None:
     url = f"{PUBLIC_CDN_URL}fork/{fork_id}/manifest"
+    public = urlsplit(PUBLIC_CDN_URL)
     with requests.Session() as session:
         for attempt in range(12):
             try:
@@ -104,7 +106,14 @@ def wait_for_manifest(fork_id: str, version: str, platforms: set[str]) -> None:
                 if not 200 <= response.status_code < 300:
                     raise ValueError("Public manifest redirected")
                 build = response.json()["builds"][version]
-                if build["client"]["url"] and all(build["server"][platform]["url"] for platform in platforms):
+                urls = [build["client"]["url"], *(build["server"][platform]["url"] for platform in platforms)]
+                if all(
+                    isinstance(download, str) and not any(char.isspace() for char in download)
+                    and (parsed := urlsplit(download)).scheme in {"http", "https"}
+                    and (parsed.scheme, parsed.netloc) == (public.scheme, public.netloc)
+                    and parsed.path not in {"", "/"}
+                    for download in urls
+                ):
                     return
             except (requests.RequestException, KeyError, TypeError, ValueError):
                 pass

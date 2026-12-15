@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const { main, readChangelog } = require("./changelog");
+const { appendChangelog, main, readChangelog } = require("./changelog");
 
 test("nightly collection only appends eligible new entries, preserving exact history on repeat", async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "arcane-changelog-"));
@@ -40,6 +40,23 @@ test("nightly collection only appends eligible new entries, preserving exact his
         assert.equal(fs.readFileSync(file, "utf8"), appended);
         await assert.rejects(main({ ...options, request: async () => ({ ok: false, status: 404 }) }), /HTTP 404/);
         assert.equal(fs.readFileSync(file, "utf8"), appended);
+    } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+});
+
+test("append retains the indentation and later keys without rewriting the existing text", () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "arcane-changelog-"));
+    try {
+        const file = path.join(directory, "ArcaneChangelog.yml");
+        for (const [indent, newline] of [["", "\n"], ["  ", "\n"], ["  ", "\r\n"]]) {
+            const prefix = ["Name: Arcane", "Entries:", indent + "- id: 8", indent + "  changes: []", ""].join(newline);
+            const suffix = "Order: -2" + newline;
+            fs.writeFileSync(file, prefix + suffix);
+            appendChangelog(file, readChangelog(file), [{ id: 9, changes: [] }]);
+            const added = [indent + "- id: 9", indent + "  changes: []", ""].join(newline);
+            assert.equal(fs.readFileSync(file, "utf8"), prefix + added + suffix);
+        }
     } finally {
         fs.rmSync(directory, { recursive: true, force: true });
     }
