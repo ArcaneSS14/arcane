@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-using Content.Shared._Arcane.Surgery; // Arcane
+// Arcane-Start
+using Content.Shared._Arcane.Surgery;
+using Content.Shared._Arcane.Surgery.Conditions;
+// Arcane-End
 using Content.Shared._EinsteinEngines.Silicon.Components;
 using Content.Shared._Shitmed.Autodoc.Components;
 using Content.Shared._Shitmed.Medical.Surgery;
@@ -364,15 +367,20 @@ public abstract class SharedAutodocSystem : EntitySystem
             return surgery;
 
         var root = GetTierRoot(surgery);
+        EntProtoId? replacement = null;
         foreach (var other in _surgery.AllSurgeries)
         {
-            if (GetTierRoot(other) == root
-                && _surgery.GetSingleton(other) is { } otherEnt
-                && _surgeryResearch.IsResearchedFor(otherEnt, user))
+            if (GetTierRoot(other) != root || _surgery.GetSingleton(other) is not { } otherEnt)
+                continue;
+
+            if (_surgeryResearch.IsResearchedFor(otherEnt, user))
                 return other;
+
+            replacement ??= CompOrNull<SurgeryTechnologyConditionComponent>(otherEnt)?.ReplacedBySurgery;
         }
 
-        return surgery;
+        // the whole line is researched past, e.g. brute/burn tending turns into combo
+        return replacement is { } next ? GetResearchedTier(user, next) : surgery;
     }
 
     private string GetTierRoot(EntProtoId surgery)
