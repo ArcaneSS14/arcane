@@ -170,6 +170,11 @@
       Unsexed: MaleFelinid
       Futanari: FemaleFelinid # Arcane
   - type: NoShoesSilentFootsteps
+  # Arcane-Start
+  - type: JumpAbility
+    action: ActionArcaneTajaranJump
+    jumpDistance: 5
+  # Arcane-End
   - type: Tag
     tags:
     - CanPilot

@@ -1,0 +1,14 @@
+- type: entity
+  parent: BaseAction
+  id: ActionArcaneTajaranJump
+  name: Leap
+  description: Leap forward a few tiles in the direction you are facing.
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: Action
+    useDelay: 10
+    icon:
+      sprite: Interface/Actions/jump.rsi
+      state: icon
+  - type: InstantAction
+    event: !type:GravityJumpEvent {}
