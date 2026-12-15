@@ -1,0 +1,9 @@
+- type: entity
+  parent: CrateScienceSecure
+  id: CrateScienceMechCore
+  name: Nakamura Engineering mech core crate
+  description: A sealed Nakamura Engineering shipment with a single mech core inside. Requires Science access to open.
+  components:
+  - type: StorageFill
+    contents:
+    - id: MechCore

@@ -1,0 +1,9 @@
+- type: cargoProduct
+  id: ScienceMechCore
+  icon:
+    sprite: _Arcane/Objects/Specific/Mech/mech_core.rsi
+    state: core
+  product: CrateScienceMechCore
+  cost: 20000
+  category: cargoproduct-category-name-science
+  group: market

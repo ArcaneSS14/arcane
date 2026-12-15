@@ -43,6 +43,14 @@
           key: "enum.MechAssemblyVisuals.State"
           data: 4
 
+      # Arcane-Start
+      - tag: MechCore
+        name: construction-graph-tag-mech-core
+        icon:
+          sprite: _Arcane/Objects/Specific/Mech/mech_core.rsi
+          state: core
+      # Arcane-End
+
       - tool: Screwing
         doAfter: 1
         completed:
