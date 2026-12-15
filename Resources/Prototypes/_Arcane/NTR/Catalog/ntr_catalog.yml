@@ -22,3 +22,29 @@
   components:
   - type: SpawnOnDespawn
     prototype: WeaponPistolMk58Gold
+
+- type: listing
+  id: NTRExecutiveWashingMachineGold
+  name: ntr-executive-washing-machine-gold-name
+  description: ntr-executive-washing-machine-gold-desc
+  productEntity: SpawnPodWashingMachineGold
+  icon:
+    sprite: _Arcane/Structures/Furniture/washing_machine_gold.rsi
+    state: base
+  cost:
+    NTLoyaltyPoint: 6
+  categories:
+  - NTRpersonal
+  restockTime: 0
+  conditions:
+  - !type:ListingLimitedStockCondition
+    stock: 1
+
+- type: entity
+  id: SpawnPodWashingMachineGold
+  categories: [ HideSpawnMenu ]
+  name: SpawnPodWashingMachineGold
+  parent: SpawnSupplyEmpty
+  components:
+  - type: SpawnOnDespawn
+    prototype: WashingMachineGold
