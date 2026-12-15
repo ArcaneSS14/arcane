@@ -4,13 +4,10 @@ name: Publish
 
 on:
   workflow_dispatch:
-    inputs:
-      reuse_published_version:
-        description: "Verify this commit already on CDN without rebuilding or uploading"
-        type: boolean
-        default: false
-  # schedule:
-  #   - cron: '0 10 * * *'
+  workflow_call:
+    secrets:
+      PUBLISH_TOKEN:
+        required: true
 
 concurrency:
   group: publish-arcane
@@ -21,16 +18,11 @@ jobs:
   build:
     runs-on: [self-hosted, linux, x64, arcane-publish]
     permissions:
-      actions: read
       contents: read
-      pull-requests: read
     env:
-      GITHUB_TOKEN: ${{ github.token }}
       ROBUST_CDN_URL: http://127.0.0.1:8080/
       ROBUST_CDN_PUBLIC_URL: https://cdn.arcane-station.ru/
       NO_PROXY: 127.0.0.1,localhost
-      CHANGELOG_DIR: ${{ vars.CHANGELOG_DIR || 'Resources/Changelog/ArcaneChangelog.yml' }}
-      CHANGELOG_BASE_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
       - name: Fail if we are attempting to run on the master branch
         if: ${{ github.ref_name == 'master' && github.repository == 'space-wizards/space-station-14' }}
@@ -40,72 +32,42 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: actions/setup-node@v4
-        if: ${{ !inputs.reuse_published_version }}
-        with:
-          node-version: 24.x
-
-      - name: Install changelog dependencies
-        if: ${{ !inputs.reuse_published_version }}
-        working-directory: Tools/changelog
-        run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
-
-      - name: Reconcile changelog for this build
-        if: ${{ !inputs.reuse_published_version }}
-        working-directory: Tools/changelog
-        run: node changelog.js --reconcile --snapshot "$GITHUB_SHA"
-
-      - name: Validate client changelog
-        if: ${{ !inputs.reuse_published_version }}
-        run: python3 -m Tools.changelog.snapshot --file "$CHANGELOG_DIR" --validate-only
+      - name: Check .NET SDK
+        id: check-dotnet
+        run: |
+          if dotnet --version > /dev/null 2>&1; then
+            echo "installed=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup .NET Core
-        if: ${{ !inputs.reuse_published_version }}
+        if: ${{ steps.check-dotnet.outputs.installed != 'true' }}
         uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: 10.0.x
 
       - name: Get Engine Tag
-        if: ${{ !inputs.reuse_published_version }}
         run: |
           cd RobustToolbox
           git fetch --depth=1
 
       - name: Install dependencies
-        if: ${{ !inputs.reuse_published_version }}
         run: dotnet restore
 
       - name: Build Packaging
-        if: ${{ !inputs.reuse_published_version }}
         run: dotnet build Content.Packaging --configuration Release --no-restore /m
 
       - name: Package server
-        if: ${{ !inputs.reuse_published_version }}
         run: dotnet run --project Content.Packaging server --platform linux-x64
 
       - name: Package client
-        if: ${{ !inputs.reuse_published_version }}
         run: dotnet run --project Content.Packaging client --no-wipe-release
 
-      - name: Prepare published changelog snapshot
-        if: ${{ !inputs.reuse_published_version }}
-        run: python3 -m Tools.changelog.snapshot --file "$CHANGELOG_DIR" --output-dir "$RUNNER_TEMP/published-changelog"
-
-      - name: Save packaged changelog
-        if: ${{ !inputs.reuse_published_version }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: published-changelog
-          path: ${{ runner.temp }}/published-changelog/
-          if-no-files-found: error
-          retention-days: 90
+      - name: Check packaged changelog
+        run: python3 -m Tools.changelog.snapshot
 
       - name: Publish version
-        if: ${{ !inputs.reuse_published_version }}
-        run: Tools/publish_multi_request.py --client-sha256-file "$RUNNER_TEMP/published-changelog/client-sha256.txt"
+        run: Tools/publish_multi_request.py
         env:
           PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
-
-      - name: Verify already published version
-        if: ${{ inputs.reuse_published_version }}
-        run: Tools/publish_multi_request.py --verify-only --server-platform linux-x64

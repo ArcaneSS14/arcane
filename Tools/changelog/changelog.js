@@ -78,21 +78,43 @@ function changelogPath() {
 }
 
 function readChangelog(filePath) {
-    if (!fs.existsSync(filePath)) return { Name: "Arcane", Order: -2, Entries: [] };
-    const data = yaml.load(fs.readFileSync(filePath, "utf8"));
-    if (!data || !Array.isArray(data.Entries))
-        throw new Error("Invalid changelog: " + filePath + " must contain an Entries list");
+    const content = fs.readFileSync(filePath, "utf8");
+    const data = yaml.load(content);
+    if (!data || !Array.isArray(data.Entries) || !data.Entries.length)
+        throw new Error("Expected an existing changelog with entries: " + filePath);
+    const ids = new Set();
     for (const entry of data.Entries) {
-        if (!entry || !Number.isSafeInteger(entry.id) || entry.id < 0)
-            throw new Error("Invalid changelog entry ID in " + filePath);
+        if (!entry || !Number.isSafeInteger(entry.id) || entry.id < 0 || ids.has(entry.id))
+            throw new Error("Missing or duplicate changelog entry ID in " + filePath);
+        ids.add(entry.id);
     }
-    return data;
+    return { content, data };
 }
 
-function writeChangelog(filePath, data) {
-    const { Entries, ...metadata } = data;
-    const content = (Object.keys(metadata).length ? yaml.dump(metadata, { indent: 2 }) : "")
-        + (Entries.length ? "Entries:\n" + yaml.dump(Entries, { indent: 2 }) : "Entries: []\n");
+function appendChangelog(filePath, original, entries) {
+    const header = /^(?:\uFEFF)?Entries: *(?:#.*)?(\r?\n)/m.exec(original.content);
+    if (!header)
+        throw new Error("Expected Entries to be a block sequence in " + filePath);
+
+    const start = header.index + header[0].length;
+    const tail = original.content.slice(start);
+    const first = /^(?: *(?:#.*)?\r?\n)*( *)-(?=\s|$)[^\r\n]*(?:\r?\n|$)/.exec(tail);
+    if (!first)
+        throw new Error("Cannot locate the start of Entries in " + filePath);
+
+    const indent = first[1];
+    // Stop at the next key or document end, leaving the original text untouched.
+    const boundary = new RegExp("^ {0," + indent.length + "}(?!-(?:\\s|$))[^ \\t\\r\\n#]", "m");
+    const next = tail.slice(first[0].length).search(boundary);
+    const offset = next < 0 ? original.content.length : start + first[0].length + next;
+    const before = original.content.slice(0, offset);
+    const newline = header[1];
+    const separator = before.endsWith("\n") ? "" : newline;
+    const added = yaml.dump(entries, { indent: 2 }).replace(/^(?=.)/gm, indent).replace(/\n/g, newline);
+    const content = before + separator + added + original.content.slice(offset);
+    const expected = { ...original.data, Entries: [...original.data.Entries, ...entries] };
+    if (JSON.stringify(yaml.load(content)) !== JSON.stringify(expected))
+        throw new Error("Cannot append entries without changing the existing journal");
     const temporary = filePath + "." + randomUUID() + ".tmp";
     try {
         fs.writeFileSync(temporary, content, { encoding: "utf8", flag: "wx" });
@@ -104,67 +126,6 @@ function writeChangelog(filePath, data) {
 
 function normalizeUrl(url) {
     return typeof url === "string" ? url.replace(/\/$/, "").toLowerCase() : undefined;
-}
-
-function fingerprint(entry) {
-    const time = Date.parse(entry.time);
-    if (!Number.isFinite(time) || typeof entry.author !== "string" || !Array.isArray(entry.changes)) return null;
-    if (entry.changes.some(change => !change || typeof change.type !== "string" || typeof change.message !== "string")) return null;
-    return JSON.stringify([time, entry.author.trimEnd(), entry.changes.map(change => [change.type, change.message.trimEnd()])]);
-}
-
-function legacyFingerprint(pr) {
-    // Reproduce the former collector's author fallback and entry selection only for identity migration.
-    // In particular, names outside its ASCII pattern were recorded as the GitHub login.
-    const body = (pr.body || "").replace(/<!--.*?-->/gs, "");
-    const header = /^\s*(?::cl:|🆑) *([a-z0-9_\- ,]+)?\s+/im.exec(body);
-    if (!header) return null;
-    const changes = [...body.matchAll(/^ *[*-]? *(add|remove|tweak|fix): *([^\n\r]+)\r?$/img)]
-        .map(match => ({ type: Types[match[1].toLowerCase()], message: match[2] }));
-    return fingerprint({ time: pr.merged_at, author: header[1] || pr.user?.login, changes });
-}
-
-function identifyExistingEntries(data, prs, repository) {
-    const legacy = data.Entries.filter(entry => !entry.prNumber && !entry.url);
-    const matches = new Map(legacy.map(entry => [entry, new Set()]));
-    for (const pr of prs) {
-        const sameTime = legacy.filter(entry => Date.parse(entry.time) === Date.parse(pr.merged_at));
-        if (!sameTime.length) continue;
-        const signatures = new Set([legacyFingerprint(pr)]);
-        try {
-            const parsed = parsePullRequest(pr, repository);
-            if (parsed) signatures.add(fingerprint(parsed));
-        } catch { /* An already published record may use the former CL syntax. */ }
-        signatures.delete(null);
-        const exact = sameTime.filter(entry => signatures.has(fingerprint(entry)));
-        if (exact.length > 1)
-            throw new Error("Ambiguous legacy changelog: PR #" + pr.number + " matches entries " + exact.map(entry => entry.id).join(", "));
-        for (const entry of exact) matches.get(entry).add(pr.number);
-    }
-    for (const [entry, numbers] of matches) {
-        if (numbers.size > 1)
-            throw new Error("Ambiguous legacy changelog entry " + entry.id + ": PRs " + [...numbers].join(", "));
-    }
-    const unresolvedTimes = new Set(legacy.filter(entry => !matches.get(entry).size).map(entry => Date.parse(entry.time)));
-    const unresolved = new Set(prs.filter(pr => unresolvedTimes.has(Date.parse(pr.merged_at))).map(pr => pr.number));
-
-    const byNumber = new Map(prs.map(pr => [pr.number, pr]));
-    const byUrl = new Map(prs.map(pr => [normalizeUrl(pullRequestUrl(repository, pr.number)), pr]));
-    const migrations = [];
-    for (const entry of data.Entries) {
-        const fromNumber = entry.prNumber ? byNumber.get(Number(entry.prNumber)) : undefined;
-        const fromUrl = entry.url ? byUrl.get(normalizeUrl(entry.url)) : undefined;
-        if (fromNumber && fromUrl && fromNumber.number !== fromUrl.number)
-            throw new Error("Conflicting PR identities in changelog entry " + entry.id);
-        const matchedNumber = matches.get(entry)?.values().next().value;
-        const pr = fromNumber || fromUrl || byNumber.get(matchedNumber);
-        if (!pr) continue;
-        const fields = [];
-        if (!entry.prNumber) { entry.prNumber = pr.number; fields.push("prNumber"); }
-        if (!entry.url) { entry.url = pullRequestUrl(repository, pr.number); fields.push("url"); }
-        if (fields.length) migrations.push({ id: entry.id, prNumber: pr.number, fields });
-    }
-    return { migrations, unresolved };
 }
 
 async function github(route, { request = fetch, sleep = delay } = {}) {
@@ -201,15 +162,9 @@ async function collectPullRequests(repository, options) {
         if (!Array.isArray(prs)) throw new Error("The input file must contain a pull request list");
         return prs;
     }
-    if (!options.reconcile) {
-        const number = Number(options.prNumber || process.env.PR_NUMBER);
-        if (!Number.isSafeInteger(number) || number < 1) throw new Error("PR_NUMBER or --reconcile is required");
-        return [await github("/repos/" + repository + "/pulls/" + number, options)];
-    }
     const result = [];
     for (let page = 1; ; page++) {
         // All states and immutable creation order avoid page shifts when old PRs are edited or closed.
-        // Every run scans the whole history, so a later correction never falls behind a timestamp cursor.
         const query = new URLSearchParams({ state: "all", sort: "created", direction: "asc", per_page: "100", page: String(page) });
         const prs = await github("/repos/" + repository + "/pulls?" + query, options);
         if (!Array.isArray(prs)) throw new Error("GitHub returned an invalid PR page");
@@ -251,13 +206,10 @@ async function reconcileChangelog(original, prs, repository, branch, options = {
         byNumber.set(pr.number, pr);
     }
     const ordered = [...byNumber.values()].sort((a, b) => Date.parse(a.merged_at) - Date.parse(b.merged_at) || a.number - b.number);
-    const data = structuredClone(original);
-    const { migrations, unresolved } = identifyExistingEntries(data, ordered, repository);
-    const numbers = new Set(data.Entries.filter(entry => entry.prNumber).map(entry => Number(entry.prNumber)));
-    const urls = new Set(data.Entries.filter(entry => entry.url).map(entry => normalizeUrl(entry.url)));
-    let maxId = data.Entries.reduce((max, entry) => Math.max(max, entry.id), 0);
+    const numbers = new Set(original.Entries.filter(entry => entry.prNumber).map(entry => Number(entry.prNumber)));
+    const urls = new Set(original.Entries.filter(entry => entry.url).map(entry => normalizeUrl(entry.url)));
+    let maxId = original.Entries.reduce((max, entry) => Math.max(max, entry.id), 0);
     const added = [];
-    const invalid = [];
     const skipped = [];
     for (const pr of ordered) {
         if (numbers.has(pr.number) || urls.has(normalizeUrl(pullRequestUrl(repository, pr.number)))) continue;
@@ -265,16 +217,10 @@ async function reconcileChangelog(original, prs, repository, branch, options = {
         try {
             entry = parsePullRequest(pr, repository);
         } catch (error) {
-            invalid.push(pr.number);
             skipped.push({ number: pr.number, reason: "Некорректный или незаполненный CL", detail: error.message });
             continue;
         }
-        if (!entry) {
-            skipped.push({ number: pr.number, reason: "Нет видимого блока CL (отсутствует или закомментирован)" });
-            continue;
-        }
-        if (unresolved.has(pr.number))
-            throw new Error("Cannot identify legacy changelog at the merge time of PR #" + pr.number + "; refusing to append a possible duplicate");
+        if (!entry) continue;
         if (options.snapshot && !await belongsToSnapshot(pr, options.snapshot, repository, options)) {
             skipped.push({ number: pr.number, reason: "Merge не входит в выбранную ревизию" });
             continue;
@@ -283,61 +229,30 @@ async function reconcileChangelog(original, prs, repository, branch, options = {
         entry.id = ++maxId;
         added.push(entry);
     }
-    // Do not reorder or rewrite historical values, even when recovering a much older merge.
-    data.Entries.push(...added);
-    return { data, added, migrations, invalid, skipped };
-}
-
-function report(result, repository, dryRun) {
-    const action = dryRun ? "Planned" : "Added";
-    console.log("Checked " + result.checked + " PRs; " + action.toLowerCase() + " " + result.added
-        + " entries; identified " + result.migrated + " existing entries; wrote " + result.writes + " journals.");
-    for (const entry of result.entries) console.log(action + " changelog " + entry.id + " from PR #" + entry.prNumber);
-    for (const item of result.migrations)
-        console.log((dryRun ? "Would identify" : "Identified") + " changelog " + item.id + " as PR #" + item.prNumber);
-    for (const item of result.skipped) {
-        console.log("Skipped PR #" + item.number + ": " + item.reason);
-        if (item.detail) console.error("PR #" + item.number + ": " + item.detail.replace(/[\r\n]/g, " "));
-    }
-    if (process.env.GITHUB_STEP_SUMMARY) {
-        const summary = ["### Сверка CL Arcane", dryRun ? "Предварительная проверка; журнал не изменён." : "",
-            "Проверено PR: " + result.checked + ". Новых записей: " + result.added + ". Дополнена атрибуция: "
-                + result.migrated + ". Пропущено: " + result.skipped.length + ".",
-            ...result.skipped.map(item => "- [PR #" + item.number + "](" + pullRequestUrl(repository, item.number) + ") — " + item.reason + "."), ""];
-        fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join("\n") + "\n");
-    }
+    return { added, skipped };
 }
 
 async function main(options = {}) {
     const repository = options.repository || process.env.GITHUB_REPOSITORY;
     if (!/^[\w.-]+\/[\w.-]+$/.test(repository || "")) throw new Error("GITHUB_REPOSITORY is required");
-    const branch = process.env.CHANGELOG_BASE_BRANCH || process.env.CHANGELOG_BRANCH || "master";
-    if (options.snapshot && !/^[a-f0-9]{40}$/i.test(options.snapshot)) throw new Error("--snapshot must be a full commit SHA");
+    const branch = process.env.CHANGELOG_BASE_BRANCH || "master";
+    if (!/^[a-f0-9]{40}$/i.test(options.snapshot || "")) throw new Error("--snapshot must be a full commit SHA");
     const file = options.file || changelogPath();
     const original = readChangelog(file);
     const prs = await collectPullRequests(repository, options);
-    const plan = await reconcileChangelog(original, prs, repository, branch, options);
-    if (plan.invalid.length && !options.reconcile && !options.input)
-        throw new Error("Invalid changelog in PR #" + plan.invalid.join(", #"));
-    const changed = plan.added.length > 0 || plan.migrations.length > 0;
-    // All list and ancestry requests must succeed before the only persistent mutation.
-    let writes = 0;
-    if (changed && !options.dryRun) {
-        writeChangelog(file, plan.data);
-        writes = 1;
-    }
-    const result = { checked: prs.length, added: plan.added.length, migrated: plan.migrations.length, writes,
-        invalid: plan.invalid, skipped: plan.skipped, entries: plan.added, migrations: plan.migrations };
-    report(result, repository, options.dryRun);
-    return result;
+    const { added, skipped } = await reconcileChangelog(original.data, prs, repository, branch, options);
+    if (added.length && !options.dryRun) appendChangelog(file, original, added);
+    console.log("Checked " + prs.length + " PRs; " + (options.dryRun ? "planned " : "added ") + added.length + " entries.");
+    for (const entry of added) console.log("PR #" + entry.prNumber + " → changelog #" + entry.id);
+    for (const item of skipped) console.log("Skipped PR #" + item.number + ": " + item.reason + (item.detail ? " — " + item.detail.replace(/[\r\n]/g, " ") : ""));
+    return { added, skipped };
 }
 
 function runCli(args = process.argv.slice(2), defaults = {}) {
     const options = { ...defaults };
     const values = { "--input": "input", "--snapshot": "snapshot", "--file": "file" };
     for (let i = 0; i < args.length; i++) {
-        if (args[i] === "--reconcile") options.reconcile = true;
-        else if (args[i] === "--dry-run") options.dryRun = true;
+        if (args[i] === "--dry-run") options.dryRun = true;
         else if (values[args[i]]) {
             const flag = args[i];
             if (!args[i + 1] || args[i + 1].startsWith("--")) throw new Error("Missing value for " + flag);
@@ -347,7 +262,7 @@ function runCli(args = process.argv.slice(2), defaults = {}) {
     return main(options);
 }
 
-module.exports = { main, runCli, getChanges, parsePullRequest, changelogPath, readChangelog, writeChangelog,
+module.exports = { main, runCli, getChanges, parsePullRequest, changelogPath, readChangelog, appendChangelog,
     github, collectPullRequests, reconcileChangelog };
 
 if (require.main === module) {
