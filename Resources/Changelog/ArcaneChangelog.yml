@@ -6053,3 +6053,17 @@ Entries:
   time: '2026-12-14T16:58:33.0000000+00:00'
   prNumber: 673
   url: https://github.com/ArcaneSS14/arcane/pull/673
+- author: mxgnvrx
+  changes:
+    - type: Fix
+      message: >-
+        Исправлен приоритет хирургии и разделки при использовании инструментов
+        на пациенте.
+    - type: Fix
+      message: >-
+        Органы и части тела больше не скармливаются пациенту по ошибке при
+        операции.
+  id: 420
+  time: '2026-12-15T03:34:43.0000000+00:00'
+  prNumber: 667
+  url: https://github.com/ArcaneSS14/arcane/pull/667
