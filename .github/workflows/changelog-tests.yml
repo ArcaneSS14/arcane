@@ -1,30 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-
 name: Changelog tests
+
 on:
-  push:
-    branches: [master]
-    paths:
-      - 'Tools/changelog/*.js'
-      - 'Tools/changelog/*.py'
-      - 'Tools/changelog/package.json'
-      - 'Tools/actions_changelogs_since_last_run.py'
-      - 'Tools/publish_multi_request.py'
-      - 'Tools/tests/test_publish.py'
-      - 'Tools/tests/offline_http.py'
-      - '.github/workflows/*changelog*.yml'
-      - '.github/workflows/publish*.yml'
   pull_request:
     paths:
-      - 'Tools/changelog/*.js'
-      - 'Tools/changelog/*.py'
-      - 'Tools/changelog/package.json'
-      - 'Tools/actions_changelogs_since_last_run.py'
-      - 'Tools/publish_multi_request.py'
-      - 'Tools/tests/test_publish.py'
-      - 'Tools/tests/offline_http.py'
+      - 'Tools/changelog/**'
       - '.github/workflows/*changelog*.yml'
-      - '.github/workflows/publish*.yml'
+      - '.github/workflows/publish.yml'
   workflow_dispatch:
 
 permissions:
@@ -41,23 +23,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: |
-            Tools
-            .github/workflows
+          sparse-checkout: Tools/changelog
       - uses: actions/setup-node@v4
         with:
           node-version: 24.x
-      - name: Install changelog dependencies
+      - name: Test nightly collector
         working-directory: Tools/changelog
-        run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install publication dependencies
-        run: python -m pip install --disable-pip-version-check requests PyYAML
-      - name: Check collector
-        run: node --test Tools/changelog/changelog.test.js
-      - name: Check delivery and CDN publication
         run: |
-          python -m unittest discover -s Tools/changelog -p test_discord.py
-          python -m unittest Tools.tests.test_publish
+          npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+          npm test

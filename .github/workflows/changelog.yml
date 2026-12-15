@@ -3,70 +3,50 @@
 name: PR Changelogs
 
 on:
-  push:
-    branches: [master]
   schedule:
-    - cron: '17 * * * *'
+    - cron: '0 0 * * *' # 03:00 Moscow time
   workflow_dispatch:
-  workflow_call:
+
+permissions:
+  contents: write
+  pull-requests: read
 
 concurrency:
-  group: changelog-${{ github.repository }}-${{ vars.CHANGELOG_BRANCH || github.event.repository.default_branch }}
+  group: arcane-nightly-changelog
   cancel-in-progress: false
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
-  CHANGELOG_DIR: ${{ vars.CHANGELOG_DIR || 'Resources/Changelog/ArcaneChangelog.yml' }}
-  CHANGELOG_BRANCH: ${{ vars.CHANGELOG_BRANCH || github.event.repository.default_branch }}
+  CHANGELOG_DIR: Resources/Changelog/ArcaneChangelog.yml
   CHANGELOG_BASE_BRANCH: ${{ github.event.repository.default_branch }}
 
 jobs:
   changelog:
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.ref_name == github.event.repository.default_branch
-    permissions:
-      contents: write
-      pull-requests: read
     steps:
-      - name: Checkout changelog branch
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ env.CHANGELOG_BRANCH }}
+          ref: ${{ github.event.repository.default_branch }}
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /Tools/changelog/
-            /${{ env.CHANGELOG_DIR }}
-
-      - name: Setup Git
-        env:
-          CHANGELOG_USER: ${{ vars.CHANGELOG_USER || 'arcane-changelog' }}
-          CHANGELOG_EMAIL: ${{ vars.CHANGELOG_EMAIL || '41898282+github-actions[bot]@users.noreply.github.com' }}
-        run: |
-          git config user.name "$CHANGELOG_USER"
-          git config user.email "$CHANGELOG_EMAIL"
-
+            /Resources/Changelog/ArcaneChangelog.yml
       - uses: actions/setup-node@v4
         with:
           node-version: 24.x
-
       - name: Install changelog dependencies
         working-directory: Tools/changelog
         run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
-
-      - name: Reconcile merged PRs
-        working-directory: Tools/changelog
-        run: node changelog.js --reconcile --snapshot "$(git rev-parse HEAD)"
-
+      - name: Collect new entries
+        run: node Tools/changelog/changelog.js --snapshot "$(git rev-parse HEAD)"
       - name: Commit changelog
-        env:
-          CHANGELOG_MESSAGE: ${{ vars.CHANGELOG_MESSAGE || 'Automatic changelog update' }}
         run: |
           git add -- "$CHANGELOG_DIR"
           if git diff --cached --quiet; then
             echo "Changelog is unchanged."
             exit 0
           fi
-          git commit -m "$CHANGELOG_MESSAGE"
-          git pull --rebase origin "$CHANGELOG_BRANCH"
-          git push origin "HEAD:$CHANGELOG_BRANCH"
+          git -c user.name=arcane-changelog -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Automatic changelog update"
+          git push origin "HEAD:$CHANGELOG_BASE_BRANCH"

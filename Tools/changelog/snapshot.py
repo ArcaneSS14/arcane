@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Validate the client's main journal and save its actual packaged contents."""
+"""Verify the client package has the checked-in changelog."""
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 from pathlib import Path, PurePosixPath
 import zipfile
 
 import yaml
-
-from .delivery import SNAPSHOT_FILENAME
-
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 MAIN_CHANGELOG_NAME = "Arcane"
@@ -68,46 +64,25 @@ def normalize_packaged_text(stream: bytes) -> bytes:
     return text.encode("utf-8")
 
 
-def save_snapshot(filename: str | Path, client_package: str | Path, destination: str | Path) -> None:
+def verify_package(filename: str | Path, client_package: str | Path) -> None:
     source, member = validate_source(filename)
-    with open(client_package, "rb") as package_file:
-        with zipfile.ZipFile(package_file) as package:
-            try:
-                stream = package.read(member)
-            except KeyError:
-                raise ValueError(f"The client package does not contain {member}") from None
-            require_main_journal(
-                ((name, package.read(name)) for name in package.namelist()
-                 if PurePosixPath(name).parent == PurePosixPath("Changelog") and PurePosixPath(name).suffix == ".yml"),
-                member,
-            )
-        if stream != normalize_packaged_text(source.read_bytes()):
+    with zipfile.ZipFile(client_package) as package:
+        require_main_journal(
+            ((name, package.read(name)) for name in package.namelist()
+             if PurePosixPath(name).parent == PurePosixPath("Changelog") and PurePosixPath(name).suffix == ".yml"),
+            member,
+        )
+        if package.read(member) != normalize_packaged_text(source.read_bytes()):
             raise ValueError("The packaged changelog does not match the source used by the build")
-        package_file.seek(0)
-        digest = hashlib.sha256()
-        for chunk in iter(lambda: package_file.read(1024 * 1024), b""):
-            digest.update(chunk)
-
-    output = Path(destination)
-    output.mkdir(parents=True, exist_ok=True)
-    (output / SNAPSHOT_FILENAME).write_bytes(stream)
-    (output / "client-sha256.txt").write_text(digest.hexdigest() + "\n", encoding="utf-8")
 
 
-def main(argv=None) -> None:
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--file", required=True, help="Configured main changelog, relative to the repository root.")
+    parser.add_argument("--file", default="Resources/Changelog/ArcaneChangelog.yml")
     parser.add_argument("--client-package", default="release/SS14.Client.zip")
-    modes = parser.add_mutually_exclusive_group(required=True)
-    modes.add_argument("--validate-only", action="store_true", help="Check the client's main journal before packaging.")
-    modes.add_argument("--output-dir", help="Save the packaged journal and client hash in this directory.")
-    args = parser.parse_args(argv)
-    if args.validate_only:
-        _, member = validate_source(args.file)
-        print(f"Validated main changelog: {member}")
-    else:
-        save_snapshot(args.file, args.client_package, args.output_dir)
-        print("Saved the exact packaged changelog and client SHA256")
+    args = parser.parse_args()
+    verify_package(args.file, args.client_package)
+    print("Packaged changelog matches the checked-in journal.")
 
 
 if __name__ == "__main__":
