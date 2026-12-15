@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+// Arcane-Start
+using Content.Shared._Arcane.Surgery;
+using Content.Shared._Arcane.Surgery.Conditions;
+// Arcane-End
 using Content.Shared._EinsteinEngines.Silicon.Components;
 using Content.Shared._Shitmed.Autodoc.Components;
 using Content.Shared._Shitmed.Medical.Surgery;
@@ -36,6 +40,10 @@ public abstract class SharedAutodocSystem : EntitySystem
     [Dependency] private readonly SharedStorageSystem _storage = default!;
     [Dependency] private readonly SharedSurgerySystem _surgery = default!;
     [Dependency] private readonly SleepingSystem _sleeping = default!;
+    // Arcane-Start
+    [Dependency] private readonly IPrototypeManager _proto = default!;
+    [Dependency] private readonly SharedSurgeryResearchSystem _surgeryResearch = default!;
+    // Arcane-End
 
     public override void Initialize()
     {
@@ -317,6 +325,8 @@ public abstract class SharedAutodocSystem : EntitySystem
         if (ent.Comp.RequireSleeping && IsAwake(patient))
             throw new AutodocError("patient-unsedated");
 
+        surgery = GetResearchedTier(ent, surgery); // Arcane
+
         if (_surgery.GetSingleton(surgery) is not {} singleton)
             throw new AutodocError("reality-breaking");
 
@@ -348,6 +358,40 @@ public abstract class SharedAutodocSystem : EntitySystem
         comp.Waiting = true; // don't go onto next step until doafter finishes
         return true;
     }
+
+    // Arcane-Start
+    // tend wounds tiers get replaced by research, saved programs still point at the old one
+    private EntProtoId GetResearchedTier(EntityUid user, EntProtoId surgery)
+    {
+        if (_surgery.GetSingleton(surgery) is not { } ent || _surgeryResearch.IsResearchedFor(ent, user))
+            return surgery;
+
+        var root = GetTierRoot(surgery);
+        EntProtoId? replacement = null;
+        foreach (var other in _surgery.AllSurgeries)
+        {
+            if (GetTierRoot(other) != root || _surgery.GetSingleton(other) is not { } otherEnt)
+                continue;
+
+            if (_surgeryResearch.IsResearchedFor(otherEnt, user))
+                return other;
+
+            replacement ??= CompOrNull<SurgeryTechnologyConditionComponent>(otherEnt)?.ReplacedBySurgery;
+        }
+
+        // the whole line is researched past, e.g. brute/burn tending turns into combo
+        return replacement is { } next ? GetResearchedTier(user, next) : surgery;
+    }
+
+    private string GetTierRoot(EntProtoId surgery)
+    {
+        var proto = _proto.Index(surgery);
+        while (proto.Parents is [var parent] && _surgery.AllSurgeries.Contains(new EntProtoId(parent)))
+            proto = _proto.Index<EntityPrototype>(parent);
+
+        return proto.ID;
+    }
+    // Arcane-End
 
     public bool IsAwake(EntityUid uid)
     {

@@ -43,6 +43,7 @@
   - type: SurgeryTechnologyCondition
     technology: AdvancedSurgery
     replacedBy: SurgeryTools
+    replacedBySurgery: SurgeryTendWoundsComboFemto
 
 - type: entity
   parent: SurgeryTendWoundsBurnUpgraded
@@ -57,6 +58,7 @@
   - type: SurgeryTechnologyCondition
     technology: AdvancedSurgery
     replacedBy: SurgeryTools
+    replacedBySurgery: SurgeryTendWoundsComboFemto
 
 - type: entity
   parent: SurgeryBase
