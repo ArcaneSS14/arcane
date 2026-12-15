@@ -6067,3 +6067,13 @@ Entries:
   time: '2026-12-15T03:34:43.0000000+00:00'
   prNumber: 667
   url: https://github.com/ArcaneSS14/arcane/pull/667
+- author: Kinar7
+  changes:
+    - type: Add
+      message: Добавлено ядро меха, его можно заказать в карго за 20к.
+    - type: Tweak
+      message: Для сборки Гигакса и Дюранда теперь нужно ядро меха.
+  id: 421
+  time: '2026-12-15T13:26:41.0000000+00:00'
+  prNumber: 676
+  url: https://github.com/ArcaneSS14/arcane/pull/676
