@@ -166,6 +166,9 @@
     - DoorBumpOpener
     - AnomalyHost
     - HumanoidXeno
+  - !type:RemoveComponents
+    components:
+    - Respirator
 
 - type: entity
   parent: BaseSpeciesDummy
