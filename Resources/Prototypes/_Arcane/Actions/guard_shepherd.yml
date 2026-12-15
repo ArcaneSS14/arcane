@@ -9,6 +9,7 @@
   - type: Action
     itemIconStyle: NoItem
     checkCanInteract: false
+    useDelay: 2
     icon:
       sprite: _Arcane/Mobs/Animals/guard_shepherd.rsi
       state: sit
@@ -17,3 +18,18 @@
       state: stand
   - type: InstantAction
     event: !type:ToggleGuardShepherdSittingEvent
+
+- type: entity
+  parent: BaseAction
+  id: ActionGuardShepherdGrab
+  name: Hard Grab
+  description: Prepare to grab a nearby target with your next left click in combat mode.
+  components:
+  - type: Action
+    itemIconStyle: NoItem
+    useDelay: 15
+    icon:
+      sprite: _White/Interface/Alerts/pull.rsi
+      state: grab-hard
+  - type: InstantAction
+    event: !type:ArmGuardShepherdGrabEvent
