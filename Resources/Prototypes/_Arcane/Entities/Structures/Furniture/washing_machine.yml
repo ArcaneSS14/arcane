@@ -88,3 +88,23 @@
   - type: Tag
     tags:
     - HideContextMenu
+
+- type: entity
+  parent: WashingMachine
+  id: WashingMachineGold
+  name: golden washing machine
+  description: Gold-plated, because executive grayshirts deserve better. The bloodstains come out the same, just more expensively.
+  components:
+  - type: Sprite
+    sprite: _Arcane/Structures/Furniture/washing_machine_gold.rsi
+  - type: WashingMachine
+    topVisual: WashingMachineGoldTopVisual
+
+- type: entity
+  parent: WashingMachineTopVisual
+  id: WashingMachineGoldTopVisual
+  categories: [ HideSpawnMenu ]
+  name: golden washing machine lid
+  components:
+  - type: Sprite
+    sprite: _Arcane/Structures/Furniture/washing_machine_gold.rsi

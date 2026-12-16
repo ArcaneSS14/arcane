@@ -531,7 +531,7 @@ public abstract partial class SharedWashingMachineSystem : EntitySystem
         stuck.Machine = ent.Owner;
         Dirty(target, stuck);
 
-        stuck.TopVisual = Spawn("WashingMachineTopVisual", new EntityCoordinates(ent.Owner, Vector2.Zero));
+        stuck.TopVisual = Spawn(ent.Comp.TopVisual, new EntityCoordinates(ent.Owner, Vector2.Zero));
 
         _actionBlocker.UpdateCanMove(target);
     }

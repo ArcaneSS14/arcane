@@ -6,6 +6,7 @@
 
 using Robust.Shared.Audio;
 using Robust.Shared.GameStates;
+using Robust.Shared.Prototypes;
 
 namespace Content.Shared._Arcane.WashingMachine;
 
@@ -28,6 +29,9 @@ public sealed partial class WashingMachineComponent : Component
 
     [DataField, AutoNetworkedField]
     public SoundSpecifier? FinishedSound;
+
+    [DataField]
+    public EntProtoId TopVisual = "WashingMachineTopVisual";
 
     [ViewVariables, AutoNetworkedField, Access(typeof(SharedWashingMachineSystem))]
     public WashingMachineState WashingMachineState;
