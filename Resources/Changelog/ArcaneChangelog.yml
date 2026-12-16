@@ -6077,3 +6077,33 @@ Entries:
   time: '2026-12-15T13:26:41.0000000+00:00'
   prNumber: 676
   url: https://github.com/ArcaneSS14/arcane/pull/676
+- author: Kinar7
+  changes:
+    - type: Fix
+      message: Автодок может лечить и ставить сращивать нервы/укреплять сосуды.
+    - type: Fix
+      message: Автодок может оперировать КПБ.
+  id: 422
+  time: '2026-12-15T17:40:42.0000000+00:00'
+  prNumber: 665
+  url: https://github.com/ArcaneSS14/arcane/pull/665
+- author: Kinar7
+  changes:
+    - type: Add
+      message: Добавлено веселье. И золотая стиралка для ПНТ за 6 токенов
+  id: 423
+  time: '2026-12-16T03:07:18.0000000+00:00'
+  prNumber: 679
+  url: https://github.com/ArcaneSS14/arcane/pull/679
+- author: UmbiMax
+  changes:
+    - type: Fix
+      message: Использованный автохирург больше нельзя вернуть в аплинк.
+    - type: Fix
+      message: >-
+        Подзарядка батарей и долив растворов больше не позволяют вернуть
+        использованную покупку.
+  id: 424
+  time: '2026-12-16T03:55:41.0000000+00:00'
+  prNumber: 678
+  url: https://github.com/ArcaneSS14/arcane/pull/678
