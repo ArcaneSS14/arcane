@@ -1,9 +1,8 @@
-name: Publish Testing
+﻿name: Publish Testing
 
 concurrency:
   group: publish-testing
-  cancel-in-progress: false
-  queue: max
+  cancel-in-progress: true
 
 on:
   workflow_dispatch:
@@ -13,21 +12,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      ROBUST_CDN_URL: ${{ vars.TEST_CDN_URL }}
-      ROBUST_CDN_PUBLIC_URL: ${{ vars.TEST_CDN_PUBLIC_URL || vars.TEST_CDN_URL }}
-      TEST_CDN_FORK: ${{ vars.TEST_CDN_FORK }}
 
     steps:
-    - name: Check test publication configuration
-      env:
-        PUBLISH_TOKEN: ${{ secrets.TEST_PUBLISH_TOKEN }}
-      run: |
-        if [[ -z "$ROBUST_CDN_URL" || -z "$TEST_CDN_FORK" || -z "$PUBLISH_TOKEN" ]]; then
-          echo "::error::Configure TEST_CDN_URL, TEST_CDN_FORK and TEST_PUBLISH_TOKEN before publishing a test build."
-          exit 1
-        fi
-
     - uses: actions/checkout@v3.6.0
       with:
         submodules: 'recursive'
@@ -54,6 +40,8 @@ jobs:
       run: dotnet run --project Content.Packaging client --no-wipe-release
 
     - name: Publish version
-      run: Tools/publish_multi_request.py --fork-id "$TEST_CDN_FORK"
+      run: Tools/publish_multi_request.py --fork-id wizards-testing
       env:
-        PUBLISH_TOKEN: ${{ secrets.TEST_PUBLISH_TOKEN }}
+        PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+        GITHUB_REPOSITORY: ${{ vars.GITHUB_REPOSITORY }}
+      if: env.PUBLISH_TOKEN

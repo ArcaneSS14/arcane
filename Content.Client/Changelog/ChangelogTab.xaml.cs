@@ -34,25 +34,19 @@ public sealed partial class ChangelogTab : Control, ILinkClickHandler // Arcane-
 
     public void PopulateChangelog(ChangelogManager.Changelog changelog)
     {
-        // Arcane-Edit-Start: recovered older entries belong before the unread divider.
-        var isMainChangelog = changelog.Name == MainChangelogName;
-        bool IsRead(ChangelogManager.ChangelogEntry entry) => isMainChangelog
-            ? _changelog.IsRead(entry)
-            : entry.Id <= _changelog.LastReadId;
         var byDay = changelog.Entries
-            .GroupBy(e => (Read: isMainChangelog && IsRead(e), Day: e.Time.ToLocalTime().Date))
-            .OrderBy(c => c.Key.Read)
-            .ThenByDescending(c => c.Key.Day);
+            .GroupBy(e => e.Time.ToLocalTime().Date)
+            .OrderByDescending(c => c.Key);
 
-        var hasRead = !isMainChangelog || changelog.Entries.All(IsRead);
-        // Arcane-Edit-End
+        var hasRead = changelog.Name != MainChangelogName ||
+                      _changelog.MaxId <= _changelog.LastReadId;
 
         foreach (var dayEntries in byDay)
         {
-            var day = dayEntries.Key.Day; // Arcane-Edit
+            var day = dayEntries.Key;
 
             var groupedEntries = dayEntries
-                .GroupBy(c => (c.Author, c.PullRequestNumber, c.PullRequestUrl, Read: IsRead(c))) // Arcane-Edit
+                .GroupBy(c => (c.Author, c.PullRequestNumber, c.PullRequestUrl, Read: c.Id <= _changelog.LastReadId)) // Arcane-Edit
                 .OrderBy(c => c.Key.Read)
                 .ThenBy(c => c.Key.Author);
 
