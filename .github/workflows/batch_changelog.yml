@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: PR Changelogs (Batch)
+on:
+  workflow_dispatch:
+
+jobs:
+  changelog:
+    permissions:
+      contents: write
+      pull-requests: read
+    uses: ./.github/workflows/changelog.yml
