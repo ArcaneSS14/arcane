@@ -1,15 +1,21 @@
 using System.Linq;
 using Content.Goobstation.Maths.FixedPoint;
+using Content.Goobstation.Shared.Autosurgeon;
 using Content.Server.Store.Systems;
+using Content.Server.Traitor.Uplink;
 using Content.Shared._Arcane.Store.Components;
-using Content.Shared.Chemistry.Components.SolutionManager;
+using Content.Shared.Chemistry.Components;
 using Content.Shared.Chemistry.EntitySystems;
+using Content.Shared.Chemistry.Reagent;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Implants.Components;
 using Content.Shared.Interaction;
 using Content.Shared.Access.Components;
 using Content.Shared.Mind;
 using Content.Shared.Popups;
+using Content.Shared.Power;
+using Content.Shared.Power.Components;
+using Content.Shared.Power.EntitySystems;
 using Content.Shared.Store.Components;
 using Content.Shared.Throwing;
 using Content.Shared.Trigger.Components;
@@ -32,6 +38,8 @@ public sealed partial class UplinkRefundSystem : EntitySystem
     [Dependency] private SharedAudioSystem _audio = default!;
     [Dependency] private SharedMindSystem _mind = default!;
     [Dependency] private SharedSolutionContainerSystem _solutionContainer = default!;
+    [Dependency] private SharedBatterySystem _battery = default!;
+    [Dependency] private SharedContainerSystem _containers = default!;
 
     private void MarkUsed(EntityUid uid, UplinkRefundableComponent comp)
     {
@@ -40,6 +48,54 @@ public sealed partial class UplinkRefundSystem : EntitySystem
 
         comp.IsUsed = true;
     }
+
+    [SubscribeLocalEvent]
+    private void OnChargeChanged(Entity<UplinkRefundUsageComponent> ent, ref ChargeChangedEvent args)
+    {
+        if (TryComp<UplinkRefundableComponent>(ent.Comp.Product, out var refund) && !refund.IsUsed &&
+            refund.OriginalCharge.TryGetValue(ent, out var original) &&
+            (args.Delta < 0f || args.CurrentChargeRate < 0f || args.CurrentCharge - args.Delta < original))
+            refund.IsUsed = true;
+    }
+
+    [SubscribeLocalEvent]
+    private void OnSolutionChanged(Entity<UplinkRefundUsageComponent> ent, ref SolutionChangedEvent args)
+    {
+        if (!TryComp<UplinkRefundableComponent>(ent.Comp.Product, out var refund) ||
+            refund.IsUsed ||
+            !refund.OriginalSolutions.TryGetValue(ent, out var original))
+            return;
+
+        if (!MatchesSolution(args.Solution.Comp, original))
+            refund.IsUsed = true;
+    }
+
+    [SubscribeLocalEvent]
+    private void OnSolutionContainerChanged(Entity<UplinkRefundUsageComponent> ent, ref SolutionContainerChangedEvent args)
+    {
+        if (args.Solution.Contents.Count > 0 &&
+            TryComp<UplinkRefundableComponent>(ent.Comp.Product, out var refund) && !refund.IsUsed &&
+            _solutionContainer.TryGetSolution(ent.Owner, args.SolutionId, out var solution) &&
+            !refund.OriginalSolutions.ContainsKey(solution.Value))
+            refund.IsUsed = true;
+    }
+
+    [SubscribeLocalEvent]
+    private void OnRefundableShutdown(Entity<UplinkRefundableComponent> ent, ref ComponentShutdown args)
+    {
+        foreach (var item in ent.Comp.OriginalTrackedContents)
+        {
+            if (TryComp<UplinkRefundUsageComponent>(item, out var usage) && usage.Product == ent.Owner)
+                RemComp<UplinkRefundUsageComponent>(item);
+        }
+
+        if (!TerminatingOrDeleted(ent.Owner))
+            RemComp<UplinkRefundUsageComponent>(ent.Owner);
+    }
+
+    private static bool MatchesSolution(SolutionComponent current, List<ReagentQuantity> original)
+        => current.Solution.Contents.Count == original.Count &&
+           original.All(reagent => current.Solution.Contents.Contains(reagent));
 
     [SubscribeLocalEvent]
     private void OnGunShot(Entity<UplinkRefundableComponent> ent, ref GunShotEvent args)
@@ -93,7 +149,7 @@ public sealed partial class UplinkRefundSystem : EntitySystem
         if (!args.CanAccess || !args.CanInteract || args.Hands == null)
             return;
 
-        if (ent.Comp.IsUsed)
+        if (WasUsed(ent, ent.Comp))
             return;
 
         var user = args.User;
@@ -202,43 +258,41 @@ public sealed partial class UplinkRefundSystem : EntitySystem
             }
         }
 
-        if (refundable.OriginalSolutionReagents != null)
+        if (refundable.OriginalSolutionReagents is { } originalReagents)
         {
-            var currentReagents = new Dictionary<string, FixedPoint2>();
-            if (TryComp<SolutionContainerManagerComponent>(used, out var solutionManager))
-            {
-                foreach (var (_, soln) in _solutionContainer.EnumerateSolutions((used, solutionManager)))
-                {
-                    foreach (var (reagent, quantity) in soln.Comp.Solution.Contents)
-                    {
-                        var id = reagent.Prototype;
-                        if (currentReagents.TryGetValue(id, out var existing))
-                            currentReagents[id] = existing + quantity;
-                        else
-                            currentReagents[id] = quantity;
-                    }
-                }
-            }
-
-            if (currentReagents.Count != refundable.OriginalSolutionReagents.Count)
+            var reagents = _store.GetRefundReagents(used);
+            if ((reagents?.Count ?? 0) != originalReagents.Count ||
+                originalReagents.Any(entry => reagents == null || !reagents.TryGetValue(entry.Key, out var quantity) || quantity != entry.Value))
             {
                 _popup.PopupEntity(Loc.GetString("uplink-refund-fail-solution-changed"), used, user);
                 return false;
             }
+        }
 
-            foreach (var (reagentId, originalQuantity) in refundable.OriginalSolutionReagents)
+        foreach (var item in refundable.OriginalTrackedContents)
+        {
+            if (!IsContainedInPurchase(item, used))
             {
-                if (!currentReagents.TryGetValue(reagentId, out var currentQuantity))
-                {
-                    _popup.PopupEntity(Loc.GetString("uplink-refund-fail-solution-changed"), used, user);
-                    return false;
-                }
+                _popup.PopupEntity(Loc.GetString("uplink-refund-fail-container-changed"), used, user);
+                return false;
+            }
+        }
 
-                if (currentQuantity != originalQuantity)
-                {
-                    _popup.PopupEntity(Loc.GetString("uplink-refund-fail-solution-changed"), used, user);
-                    return false;
-                }
+        foreach (var (uid, original) in refundable.OriginalSolutions)
+        {
+            if (!TryComp<SolutionComponent>(uid, out var solution) || !MatchesSolution(solution, original))
+            {
+                _popup.PopupEntity(Loc.GetString("uplink-refund-fail-solution-changed"), used, user);
+                return false;
+            }
+        }
+
+        foreach (var (uid, original) in refundable.OriginalCharge)
+        {
+            if (!TryComp<BatteryComponent>(uid, out var battery) || _battery.GetCharge((uid, battery)) < original)
+            {
+                _popup.PopupEntity(Loc.GetString("uplink-refund-fail-used"), used, user);
+                return false;
             }
         }
 
@@ -261,12 +315,34 @@ public sealed partial class UplinkRefundSystem : EntitySystem
         return true;
     }
 
+    private bool IsContainedInPurchase(EntityUid item, EntityUid product)
+    {
+        while (_containers.TryGetContainingContainer(item, out var container))
+        {
+            if (container.Owner == product)
+                return true;
+
+            item = container.Owner;
+        }
+
+        return false;
+    }
+
+    private bool WasUsed(EntityUid item, UplinkRefundableComponent refund)
+        => refund.IsUsed ||
+           refund.Currency == UplinkSystem.TelecrystalCurrencyPrototype &&
+           (WasUsedAutoSurgeon(item) || refund.OriginalTrackedContents.Any(WasUsedAutoSurgeon));
+
+    private bool WasUsedAutoSurgeon(EntityUid item)
+        => TryComp<AutoSurgeonComponent>(item, out var surgeon) && surgeon.Used ||
+           TryComp<AutoSurgeonMultipleComponent>(item, out var multiple) && multiple.Used;
+
     private bool TryRefund(EntityUid used, UplinkRefundableComponent refundable, EntityUid uplink, StoreComponent store, EntityUid user)
     {
         if (HasComp<IdCardComponent>(used))
             return false;
 
-        if (refundable.IsUsed)
+        if (WasUsed(used, refundable))
         {
             _popup.PopupEntity(Loc.GetString("uplink-refund-fail-used"), used, user);
             return false;
