@@ -91,6 +91,7 @@ public sealed partial class StoreSystem
             }
         }
     }
+
     internal Dictionary<string, FixedPoint2>? GetRefundReagents(EntityUid product)
     {
         if (!TryComp<SolutionContainerManagerComponent>(product, out var manager))
@@ -99,8 +100,14 @@ public sealed partial class StoreSystem
         var reagents = new Dictionary<string, FixedPoint2>();
         foreach (var (_, solution) in _solutionContainer.EnumerateSolutions((product, manager)))
         {
-            foreach (var (id, quantity) in solution.Comp.Solution.Contents)
-                reagents[id] = reagents.GetValueOrDefault(id) + quantity;
+            foreach (var (reagent, quantity) in solution.Comp.Solution.Contents)
+            {
+                var id = reagent.Prototype;
+                if (reagents.TryGetValue(id, out var existing))
+                    reagents[id] = existing + quantity;
+                else
+                    reagents[id] = quantity;
+            }
         }
 
         return reagents;
