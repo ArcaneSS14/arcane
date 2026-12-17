@@ -218,6 +218,11 @@ public abstract partial class SharedSurgerySystem : EntitySystem
                 _popup.PopupEntity(Loc.GetString("surgery-error-failed"), args.User, args.User, PopupType.SmallCaution);
             var mood = new SurgeryMoodEvent(SurgeryMoodOutcome.Failure, args.Step);
             RaiseLocalEvent(ent.Owner, ref mood);
+            if (!args.Handled)
+            {
+                var failEv = new SurgeryStepFailedEvent(args.User, ent, args.Surgery, args.Step);
+                RaiseLocalEvent(args.User, ref failEv);
+            }
             // Arcane-End
             RefreshUI(ent); // Arcane
             return;

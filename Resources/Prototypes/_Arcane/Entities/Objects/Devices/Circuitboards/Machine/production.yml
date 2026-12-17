@@ -1,0 +1,15 @@
+- type: entity
+  parent: BaseMachineCircuitboard
+  id: MeatSynthesizerMachineCircuitboard
+  name: meat synthesizer machine board
+  description: A machine printed circuit board for a meat synthesizer.
+  components:
+  - type: Sprite
+    state: service
+  - type: MachineBoard
+    prototype: MeatSynthesizer
+    stackRequirements:
+      Glass: 1
+    partRequirements:
+      MatterBin: 2
+      Servo: 2

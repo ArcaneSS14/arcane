@@ -24,3 +24,11 @@
     Slash: 0.9
     Heat: 1.2
   ignoreArmorPierceFlags: All
+
+- type: damageModifierSet
+  id: ArcaneGuardShepherdVest
+  coefficients:
+    Blunt: 0.55
+    Slash: 0.55
+    Piercing: 0.55
+    Heat: 0.7

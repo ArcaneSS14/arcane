@@ -33,6 +33,14 @@ public sealed class JobRequirementsManager : ISharedPlaytimeManager
     private readonly List<ProtoId<AntagPrototype>> _antagBans = new();
     private readonly List<string> _jobWhitelists = new();
 
+    private static readonly HashSet<ProtoId<JobPrototype>> UnAllowedRoles = new()
+    {
+        "MedicalIntern",
+        "SecurityCadet",
+        "TechnicalAssistant",
+        "ResearchAssistant"
+    };
+
     private ISawmill _sawmill = default!;
 
     public event Action? Updated;
@@ -156,7 +164,7 @@ public sealed class JobRequirementsManager : ISharedPlaytimeManager
 
         // Check other role requirements
         var reqs = _entManager.System<SharedRoleSystem>().GetRoleRequirements(job);
-        if (!CheckRoleRequirements(reqs, profile, out reason))
+        if (!CheckRoleRequirements(reqs, profile, out reason, job.ID))
             return false;
 
         return true;
@@ -190,7 +198,7 @@ public sealed class JobRequirementsManager : ISharedPlaytimeManager
     }
 
     // This must be private so code paths can't accidentally skip requirement overrides. Call this through IsAllowed()
-    private bool CheckRoleRequirements(HashSet<JobRequirement>? requirements, HumanoidCharacterProfile? profile, [NotNullWhen(false)] out FormattedMessage? reason)
+    private bool CheckRoleRequirements(HashSet<JobRequirement>? requirements, HumanoidCharacterProfile? profile, [NotNullWhen(false)] out FormattedMessage? reason, ProtoId<JobPrototype>? jobId = null)
     {
         reason = null;
 
@@ -209,7 +217,8 @@ public sealed class JobRequirementsManager : ISharedPlaytimeManager
         if (requirements == null || !_cfg.GetCVar(CCVars.GameRoleTimers))
             return true;
 
-        var ignorePlaytimeRequirements = _discordRoles.HasRole(session, DiscordRole.UnlockRoles); // Arcane
+        var isUnAllowed = jobId != null && UnAllowedRoles.Contains(jobId.Value);
+        var ignorePlaytimeRequirements = !isUnAllowed && _discordRoles.HasRole(session, DiscordRole.UnlockRoles); // Arcane
         var reasons = new List<string>();
         foreach (var requirement in requirements)
         {

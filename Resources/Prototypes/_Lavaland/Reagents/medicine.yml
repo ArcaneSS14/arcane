@@ -22,8 +22,11 @@
             Asphyxiation: -1
             Bloodloss: -1
         conditions:
-        - !type:ReagentThresholdCondition
+        # Arcane-Edit-Start
+        - !type:ReagentCondition
+          reagent: MinersSalve
           max: 21
+        # Arcane-Edit-End
         - !type:PressureThresholdCondition
           min: 20
           max: 50
@@ -53,8 +56,11 @@
             Poison: -1
             Radiation: -0.5
         conditions:
-        - !type:ReagentThresholdCondition
+        # Arcane-Edit-Start
+        - !type:ReagentCondition
+          reagent: Luxurium
           max: 21
+        # Arcane-Edit-End
         - !type:PressureThresholdCondition
           min: 20
           max: 50

@@ -22,17 +22,7 @@ public sealed class LogWindowTest : InteractionTest
         var log = Server.Resolve<IAdminLogManager>();
         var guid = Guid.NewGuid();
         await Server.WaitPost(() => log.Add(LogType.Unknown, $"{SPlayer} test log 1: {guid}"));
-        // Arcane-start
-        await PoolManager.WaitUntil(Server, async () =>
-        {
-            var logs = await log.CurrentRoundLogs(new LogFilter
-            {
-                Search = guid.ToString()
-            });
-
-            return logs.Count == 1;
-        });
-        // Arcane-end
+        await WaitForLog(log, guid);
 
         // Click the admin button in the menu bar
         await ClickWidgetControl<GameTopMenuBar, MenuButton>(nameof(GameTopMenuBar.AdminButton));
@@ -49,10 +39,12 @@ public sealed class LogWindowTest : InteractionTest
         var cont = logWindow.Logs.LogsContainer;
 
         // Arcane-Edit-Start
+        // The first window state starts an automatic request. Do not refresh while it is still running.
         await WaitForCondition(
             () => logWindow.Logs.SelectedRoundId > 0 &&
-                  logWindow.Logs.SelectedPlayers.Contains(ServerSession.UserId.UserId),
-            "the initial admin logs state to load");
+                  logWindow.Logs.SelectedPlayers.Contains(ServerSession.UserId.UserId) &&
+                  cont.Children.OfType<AdminLogLabel>().Any(label => label.Log.Message.Contains(guid.ToString())),
+            "the initial admin logs response");
         // Arcane-Edit-End
 
         // Search for the log we added earlier.
@@ -72,6 +64,7 @@ public sealed class LogWindowTest : InteractionTest
         // Add a new log
         guid = Guid.NewGuid();
         await Server.WaitPost(() => log.Add(LogType.Unknown, $"{SPlayer} test log 2: {guid}"));
+        await WaitForLog(log, guid);
 
         // Update the search and refresh
         await Client.WaitPost(() => search.Text = guid.ToString());
@@ -88,6 +81,15 @@ public sealed class LogWindowTest : InteractionTest
     }
 
     // Arcane-Edit-Start
+    private Task WaitForLog(IAdminLogManager log, Guid guid)
+    {
+        return PoolManager.WaitUntil(Server, async () =>
+        {
+            var logs = await log.CurrentRoundLogs(new LogFilter { Search = guid.ToString() });
+            return logs.Count == 1;
+        });
+    }
+
     private async Task WaitForCondition(Func<bool> condition, string description, int maxTicks = 600)
     {
         for (var i = 0; i < maxTicks; i++)

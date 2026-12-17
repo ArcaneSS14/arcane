@@ -2,14 +2,26 @@
 
 using System.Linq;
 using Content.Goobstation.Maths.FixedPoint;
+using Content.Goobstation.Shared.Autosurgeon;
+using Content.Goobstation.Shared.MantisBlades;
+using Content.Goobstation.Shared.SmartLinkImplant;
 using Content.Server.Traitor.Uplink;
+using Content.Shared._Arcane.Store.Components;
 using Content.Shared._Goobstation.Wizard.Refund;
+using Content.Shared.Body.Part;
+using Content.Shared.Body.Systems;
+using Content.Shared.Chemistry.Components;
+using Content.Shared.Chemistry.EntitySystems;
+using Content.Shared.Hands.EntitySystems;
+using Content.Shared.Interaction;
 using Content.Shared.Inventory;
 using Content.Shared.Mind;
+using Content.Shared.Power.EntitySystems;
 using Content.Shared.Store;
 using Content.Shared.Store.Components;
 using Content.Shared.StoreDiscount.Components;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Map;
 using Robust.Shared.Random;
 
 namespace Content.IntegrationTests.Tests;
@@ -30,6 +42,26 @@ public sealed class StoreTests
     slots:
     - idcard
   - type: Pda
+
+- type: listing
+  id: ArcaneTestRefundSupplies
+  productEntity: ArcaneTestRefundSuppliesBox
+  cost:
+    Telecrystal: 9
+  categories:
+  - UplinkPointless
+
+- type: entity
+  parent: BoxCardboard
+  id: ArcaneTestRefundSuppliesBox
+  components:
+  - type: EntityTableContainerFill
+    containers:
+      storagebase:
+        !type:AllSelector
+        children:
+        - id: FlashlightLantern
+        - id: DrinkWaterBottleFull
 ";
     [Test]
     public async Task StoreDiscountAndRefund()
@@ -171,5 +203,148 @@ public sealed class StoreTests
         });
 
         await pair.CleanReturnAsync();
+    }
+    [TestCase("UplinkAutosurgeonRightMantisBlade", false, false)]
+    [TestCase("UplinkAutosurgeonSmartLink", false, true)]
+    [TestCase("UplinkAutosurgeonSmartLink", true, true)]
+    public async Task AutosurgeonRefundTracksInstalledParts(string listing, bool removeRightArm, bool removeLeftArm)
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var map = await pair.CreateTestMap();
+        var hands = server.System<SharedHandsSystem>();
+        var body = server.System<SharedBodySystem>();
+        var interaction = server.System<SharedInteractionSystem>();
+        var installed = !removeRightArm;
+        EntityUid buyer = default;
+        EntityUid patient = default;
+        EntityUid uplink = default;
+        EntityUid device = default;
+
+        await server.WaitAssertion(() =>
+        {
+            buyer = entities.SpawnAttachedTo("MobHuman", map.GridCoords);
+            patient = entities.SpawnAttachedTo("MobHuman", map.GridCoords);
+            uplink = CreateRefundUplink(entities, buyer, map.GridCoords);
+
+            entities.EventBus.RaiseLocalEvent(uplink, new StoreBuyListingMessage(listing) { Actor = buyer });
+            Assert.That(hands.TryGetActiveItem(buyer, out var item), Is.True);
+            device = item!.Value;
+            Assert.That(entities.GetComponent<UplinkRefundableComponent>(device).OriginalUplink, Is.EqualTo(uplink));
+            Assert.That(hands.TryDrop(buyer, device), Is.True);
+
+            if (entities.TryGetComponent<AutoSurgeonComponent>(device, out var single))
+                single.DoAfterTime = TimeSpan.FromSeconds(0.1);
+            else
+                entities.GetComponent<AutoSurgeonMultipleComponent>(device).DoAfterTime = TimeSpan.FromSeconds(0.1);
+
+            if (removeLeftArm)
+            {
+                var left = body.GetBodyChildrenOfType(patient, BodyPartType.Arm, symmetry: BodyPartSymmetry.Left).Single();
+                Assert.That(body.TryDetachPart(left.Id), Is.True);
+            }
+
+            if (removeRightArm)
+            {
+                var right = body.GetBodyChildrenOfType(patient, BodyPartType.Arm, symmetry: BodyPartSymmetry.Right).Single();
+                Assert.That(body.TryDetachPart(right.Id), Is.True);
+            }
+
+            Assert.That(interaction.InteractionActivate(patient, device), Is.True);
+        });
+
+        await pair.RunTicksSync(20);
+        await server.WaitAssertion(() =>
+        {
+            var paidBalance = entities.GetComponent<StoreComponent>(uplink).Balance;
+            var refund = entities.GetComponent<UplinkRefundableComponent>(device);
+            Assert.That(refund.RefundAmount, Is.GreaterThan(FixedPoint2.Zero));
+            var expected = paidBalance[refund.Currency] + (installed ? FixedPoint2.Zero : refund.RefundAmount);
+
+            var used = entities.TryGetComponent<AutoSurgeonComponent>(device, out var single)
+                ? single.Used
+                : entities.GetComponent<AutoSurgeonMultipleComponent>(device).Used;
+            var implanted = body.GetBodyChildrenOfType(patient, BodyPartType.Arm)
+                .Any(part => entities.HasComponent<MantisBladeArmComponent>(part.Id)) ||
+                body.GetBodyChildrenOfType(patient, BodyPartType.Hand)
+                    .Any(part => entities.HasComponent<SmartLinkArmComponent>(part.Id));
+
+            Assert.That(implanted, Is.EqualTo(installed));
+            Assert.That(used, Is.EqualTo(installed));
+            Assert.That(hands.TryPickup(buyer, device), Is.True);
+            Assert.That(hands.TryGetActiveItem(buyer, out var held) && held == device, Is.True);
+            interaction.InteractUsing(buyer, device, uplink, map.GridCoords);
+            Assert.That(paidBalance[refund.Currency], Is.EqualTo(expected));
+        });
+
+        await pair.CleanReturnAsync();
+    }
+    [Test]
+    public async Task RefilledUplinkSuppliesCannotBeRefunded()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var map = await pair.CreateTestMap();
+        var hands = server.System<SharedHandsSystem>();
+        var interaction = server.System<SharedInteractionSystem>();
+        var batteries = server.System<SharedBatterySystem>();
+        var solutions = server.System<SharedSolutionContainerSystem>();
+
+        await server.WaitAssertion(() =>
+        {
+            foreach (var (drainBattery, drainSolution) in new[] { (false, false), (true, false), (false, true) })
+            {
+                var buyer = entities.SpawnAttachedTo("MobHuman", map.GridCoords);
+                var uplink = CreateRefundUplink(entities, buyer, map.GridCoords);
+                entities.EventBus.RaiseLocalEvent(uplink,
+                    new StoreBuyListingMessage("ArcaneTestRefundSupplies") { Actor = buyer });
+                Assert.That(hands.TryGetActiveItem(buyer, out var item), Is.True);
+
+                var device = item!.Value;
+                var refund = entities.GetComponent<UplinkRefundableComponent>(device);
+                var balance = entities.GetComponent<StoreComponent>(uplink).Balance;
+                Assert.That(refund.RefundAmount, Is.GreaterThan(FixedPoint2.Zero));
+                var expected = balance[refund.Currency] +
+                               (drainBattery || drainSolution ? FixedPoint2.Zero : refund.RefundAmount);
+
+                if (drainBattery)
+                {
+                    var cell = refund.OriginalCharge.Keys.Single();
+                    var charge = batteries.GetCharge(cell);
+                    Assert.That(charge, Is.Positive);
+                    Assert.That(batteries.TryUseCharge(cell, charge / 2), Is.True);
+                    batteries.SetCharge(cell, charge);
+                    Assert.That(batteries.GetCharge(cell), Is.EqualTo(charge));
+                }
+
+                if (drainSolution)
+                {
+                    var water = refund.OriginalSolutions.Keys.Select(uid =>
+                        new Entity<SolutionComponent>(uid, entities.GetComponent<SolutionComponent>(uid)))
+                        .Single(entry => entry.Comp.Solution.GetTotalPrototypeQuantity("Water") > FixedPoint2.Zero);
+                    Assert.That(solutions.RemoveReagent(water, "Water", 1), Is.EqualTo((FixedPoint2) 1));
+                    Assert.That(solutions.TryAddReagent(water, "Water", 1, out var restored), Is.True);
+                    Assert.That(restored, Is.EqualTo((FixedPoint2) 1));
+                }
+
+                interaction.InteractUsing(buyer, device, uplink, map.GridCoords);
+                Assert.That(balance[refund.Currency], Is.EqualTo(expected),
+                    $"Affecting battery: {drainBattery}; affecting solution: {drainSolution}.");
+            }
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    private static EntityUid CreateRefundUplink(IEntityManager entities, EntityUid buyer, EntityCoordinates coordinates)
+    {
+        var uplink = entities.SpawnAttachedTo("InventoryPdaDummy", coordinates);
+        var minds = entities.System<SharedMindSystem>();
+        var mind = minds.CreateMind(null);
+        minds.TransferTo(mind, buyer, mind: mind);
+        Assert.That(entities.System<UplinkSystem>().AddUplink(buyer, 100, null, out _, out _, uplink), Is.True);
+        return uplink;
     }
 }

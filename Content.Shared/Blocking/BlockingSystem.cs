@@ -87,6 +87,11 @@ public sealed partial class BlockingSystem : EntitySystem
 
     private void OnGetActions(EntityUid uid, BlockingComponent component, GetItemActionsEvent args)
     {
+        // Arcane-Start
+        if (!args.InHands)
+            return;
+        // Arcane-End
+
         args.AddAction(ref component.BlockingToggleActionEntity, component.BlockingToggleAction);
     }
 
