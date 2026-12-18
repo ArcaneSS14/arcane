@@ -1,5 +1,5 @@
 - type: entity
-  parent: BaseMobSpeciesOrganic
+  parent: BaseMobSpeciesXeno
   id: BaseMobHumanoidXeno
   name: Urist McXeno
   abstract: true
