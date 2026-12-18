@@ -26,7 +26,6 @@ public sealed class ComponentCopyWarmupManager
     private const int MaxCopiesPerComponent = 16;
 
     [Dependency] private readonly IConfigurationManager _cfg = default!;
-    [Dependency] private readonly IDependencyCollection _dependencies = default!;
     [Dependency] private readonly IComponentFactory _factory = default!;
     [Dependency] private readonly ILogManager _log = default!;
     [Dependency] private readonly IPrototypeManager _prototype = default!;
@@ -49,8 +48,6 @@ public sealed class ComponentCopyWarmupManager
 
     private void Run(EntityPrototype[] prototypes)
     {
-        IoCManager.InitThread(_dependencies, replaceExisting: true);
-
         var sawmill = _log.GetSawmill("orion.warmup");
         var stopwatch = Stopwatch.StartNew();
         var copied = 0;
