@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 using Content.Shared.Inventory;
+
 namespace Content.Shared.Arcane.SlowdownResistance;
 
 [ByRefEvent]
-public record struct BeforeMovespeedModifierAppliedEvent(float WalkModifier, float SprintModifier) : IInventoryRelayEvent
+public record struct BeforeMovespeedModifierAppliedEvent(
+    EntityUid Source,
+    float WalkModifier,
+    float SprintModifier) : IInventoryRelayEvent
 {
     public SlotFlags TargetSlots => SlotFlags.WITHOUT_POCKET;
 

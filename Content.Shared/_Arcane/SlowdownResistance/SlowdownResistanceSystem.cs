@@ -35,6 +35,9 @@ public sealed class SlowdownResistanceSystem : EntitySystem
 
     private void OnBeforeModifierApplied(Entity<SlowdownResistanceComponent> ent, ref BeforeMovespeedModifierAppliedEvent args)
     {
+        if (!ent.Comp.Global && ent.Owner != args.Source)
+            return;
+
         var reduction = ent.Comp.Global
             ? ent.Comp.Reduction
             : TryComp(ent, out ClothingSpeedModifierComponent? mod)
