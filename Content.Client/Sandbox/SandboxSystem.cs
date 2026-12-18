@@ -7,6 +7,7 @@ using Robust.Client.Console;
 using Robust.Client.Placement;
 using Robust.Client.Placement.Modes;
 using Robust.Shared.Map;
+using Robust.Shared.Placement;
 using Robust.Shared.Player;
 
 namespace Content.Client.Sandbox
@@ -15,7 +16,7 @@ namespace Content.Client.Sandbox
     {
         [Dependency] private readonly IClientAdminManager _adminManager = default!;
         [Dependency] private readonly IClientConsoleHost _consoleHost = default!;
-        [Dependency] private readonly IPlacementManager _placement = default!;
+        [Dependency] private readonly PlacementSystem _placement = default!;
         [Dependency] private readonly ContentEyeSystem _contentEye = default!;
         [Dependency] private readonly SharedTransformSystem _transform = default!;
         [Dependency] private readonly SharedMapSystem _mapSystem = default!;
@@ -29,6 +30,13 @@ namespace Content.Client.Sandbox
         {
             _adminManager.AdminStatusUpdated += CheckStatus;
             SubscribeNetworkEvent<MsgSandboxStatus>(OnSandboxStatus);
+            SubscribeLocalEvent<PlacementRequestAttemptEvent>(OnPlacementRequestAttempt);
+        }
+
+        private void OnPlacementRequestAttempt(ref PlacementRequestAttemptEvent args)
+        {
+            if (!_sandboxEnabled && !_adminManager.CanAdminPlace())
+                args.Cancelled = true;
         }
 
         private void CheckStatus()
