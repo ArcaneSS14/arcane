@@ -192,7 +192,6 @@
     - type: VeryFlammable
     # Arcane-Start
     - type: SlowdownResistance
-      reduction: 0.1
       global: false
     # Arcane-End
 
