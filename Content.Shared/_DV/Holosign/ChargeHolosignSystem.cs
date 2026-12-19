@@ -36,6 +36,7 @@ public sealed class ChargeHolosignSystem : EntitySystem
         SubscribeLocalEvent<ChargeHolosignProjectorComponent, MapInitEvent>(OnMapInit);
         SubscribeLocalEvent<ChargeHolosignProjectorComponent, BeforeRangedInteractEvent>(OnBeforeInteract);
         SubscribeLocalEvent<ChargeHolosignProjectorComponent, UseInHandEvent>(OnUseInHand);
+        SubscribeLocalEvent<ChargeHolosignOwnedSignComponent, EntityTerminatingEvent>(OnOwnedSignTerminating); // Orion
     }
 
     private void OnInit(Entity<ChargeHolosignProjectorComponent> ent, ref ComponentInit args)
@@ -62,7 +63,7 @@ public sealed class ChargeHolosignSystem : EntitySystem
                 return;
             }
 
-            ent.Comp.Signs.Add(signUid.Value);
+            AddOwnedSign(ent, signUid.Value); // Orion
         }
 
         Dirty(ent);
@@ -136,11 +137,33 @@ public sealed class ChargeHolosignSystem : EntitySystem
             }
 
             _charges.AddCharges((ent, charges), 1);
-            ent.Comp.Signs.Add(signUid.Value);
+            AddOwnedSign(ent, signUid.Value); // Orion
         }
 
         Dirty(ent);
     }
+
+    // Orion-Edit-Start
+    private void AddOwnedSign(Entity<ChargeHolosignProjectorComponent> projector, EntityUid sign)
+    {
+        if (TerminatingOrDeleted(sign))
+            return;
+
+        projector.Comp.Signs.Add(sign);
+        if (_net.IsServer)
+            EnsureComp<ChargeHolosignOwnedSignComponent>(sign).Projector = projector.Owner;
+    }
+
+    private void OnOwnedSignTerminating(Entity<ChargeHolosignOwnedSignComponent> ent, ref EntityTerminatingEvent args)
+    {
+        if (ent.Comp.Projector is not { } projector || TerminatingOrDeleted(projector) ||
+            !TryComp<ChargeHolosignProjectorComponent>(projector, out var component))
+            return;
+
+        if (component.Signs.Remove(ent.Owner))
+            Dirty(projector, component);
+    }
+    // Orion-Edit-End
 
     public bool TryPlaceSign(Entity<ChargeHolosignProjectorComponent?, LimitedChargesComponent?> ent, EntityCoordinates coords, EntityUid user)
     {
