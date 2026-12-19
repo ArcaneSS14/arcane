@@ -59,7 +59,8 @@ public sealed class MindSystem : SharedMindSystem
 
     private void OnMindContainerTerminating(EntityUid uid, MindContainerComponent component, ref EntityTerminatingEvent args)
     {
-        if (!TryGetMind(uid, out var mindId, out var mind, component))
+        // A visiting mind belongs to a different container, which must keep its original body.
+        if (component.Mind is not { } mindId || !TryComp<MindComponent>(mindId, out var mind))
             return;
 
         // If the player is currently visiting some other entity, simply attach to that entity.

@@ -14,15 +14,15 @@
 
 Choose the earliest option that fully solves the task without hiding fork behavior in unrelated files, duplicating logic, or hardcoding a one-off case that should stay reusable.
 
-When option 3 requires Orion-specific code in a file outside the owning fork/module subtree, keep the patch narrow and mark it with the canonical marker symbols `Orion`, `Orion-Edit-Start`, and `Orion-Edit-End`:
+When option 3 requires Arcane-specific code in a file outside the owning fork/module subtree, keep the patch narrow and mark it with the canonical marker symbols `Arcane`, `Arcane-Edit-Start`, and `Arcane-Edit-End`:
 
-- Single added or changed line: append `// Orion` as an inline comment.
+- Single added or changed line: append `// Arcane` as an inline comment.
 - Multiple lines: wrap with block markers:
 
 ```csharp
-// Orion-Edit-Start
+// Arcane-Edit-Start
 ...code here...
-// Orion-Edit-End
+// Arcane-Edit-End
 ```
 
 Use the file's native comment syntax for non-C# files while preserving the marker text.
