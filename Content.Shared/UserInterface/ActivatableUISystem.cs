@@ -274,7 +274,8 @@ public sealed partial class ActivatableUISystem : EntitySystem
         if (!_uiSystem.TryOpenUi(uiEntity, aui.Key, user))
             return false;
 
-        SetCurrentSingleUser(uiEntity, user, aui);
+        if (aui.CurrentSingleUser != user)
+            SetCurrentSingleUser(uiEntity, user, aui);
         // Orion-Edit-End
 
         //Let the component know a user opened it so it can do whatever it needs to do
