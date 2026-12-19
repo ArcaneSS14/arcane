@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+using Content.Shared._DV.Whitelist; // Arcane
 using Content.Shared.Charges.Components;
 using Content.Shared.Charges.Systems;
 using Content.Shared.Coordinates.Helpers;
@@ -36,7 +37,10 @@ public sealed class ChargeHolosignSystem : EntitySystem
         SubscribeLocalEvent<ChargeHolosignProjectorComponent, MapInitEvent>(OnMapInit);
         SubscribeLocalEvent<ChargeHolosignProjectorComponent, BeforeRangedInteractEvent>(OnBeforeInteract);
         SubscribeLocalEvent<ChargeHolosignProjectorComponent, UseInHandEvent>(OnUseInHand);
-        SubscribeLocalEvent<ChargeHolosignOwnedSignComponent, EntityTerminatingEvent>(OnOwnedSignTerminating); // Arcane
+        // Arcane-Start
+        if (_net.IsServer)
+            SubscribeLocalEvent<HolofanComponent, EntityTerminatingEvent>(OnHolofanTerminating);
+        // Arcane-End
     }
 
     private void OnInit(Entity<ChargeHolosignProjectorComponent> ent, ref ComponentInit args)
@@ -63,7 +67,7 @@ public sealed class ChargeHolosignSystem : EntitySystem
                 return;
             }
 
-            AddOwnedSign(ent, signUid.Value); // Arcane
+            ent.Comp.Signs.Add(signUid.Value);
         }
 
         Dirty(ent);
@@ -137,33 +141,26 @@ public sealed class ChargeHolosignSystem : EntitySystem
             }
 
             _charges.AddCharges((ent, charges), 1);
-            AddOwnedSign(ent, signUid.Value); // Arcane
+            ent.Comp.Signs.Add(signUid.Value);
         }
 
         Dirty(ent);
     }
 
-    // Arcane-Edit-Start
-    private void AddOwnedSign(Entity<ChargeHolosignProjectorComponent> projector, EntityUid sign)
+    // Arcane-Start
+    private void OnHolofanTerminating(Entity<HolofanComponent> ent, ref EntityTerminatingEvent args)
     {
-        if (TerminatingOrDeleted(sign))
+        var projectors = AllEntityQuery<ChargeHolosignProjectorComponent>();
+        while (projectors.MoveNext(out var uid, out var projector))
+        {
+            if (TerminatingOrDeleted(uid) || !projector.Signs.Remove(ent.Owner))
+                continue;
+
+            Dirty(uid, projector);
             return;
-
-        projector.Comp.Signs.Add(sign);
-        if (_net.IsServer)
-            EnsureComp<ChargeHolosignOwnedSignComponent>(sign).Projector = projector.Owner;
+        }
     }
-
-    private void OnOwnedSignTerminating(Entity<ChargeHolosignOwnedSignComponent> ent, ref EntityTerminatingEvent args)
-    {
-        if (ent.Comp.Projector is not { } projector || TerminatingOrDeleted(projector) ||
-            !TryComp<ChargeHolosignProjectorComponent>(projector, out var component))
-            return;
-
-        if (component.Signs.Remove(ent.Owner))
-            Dirty(projector, component);
-    }
-    // Arcane-Edit-End
+    // Arcane-End
 
     public bool TryPlaceSign(Entity<ChargeHolosignProjectorComponent?, LimitedChargesComponent?> ent, EntityCoordinates coords, EntityUid user)
     {
