@@ -270,8 +270,12 @@ public sealed partial class ActivatableUISystem : EntitySystem
         var bae = new BeforeActivatableUIOpenEvent(user);
         RaiseLocalEvent(uiEntity, bae);
 
+        // Orion-Edit-Start: Reserve only after the open succeeds.
+        if (!_uiSystem.TryOpenUi(uiEntity, aui.Key, user))
+            return false;
+
         SetCurrentSingleUser(uiEntity, user, aui);
-        _uiSystem.OpenUi(uiEntity, aui.Key, user);
+        // Orion-Edit-End
 
         //Let the component know a user opened it so it can do whatever it needs to do
         var aae = new AfterActivatableUIOpenEvent(user);
