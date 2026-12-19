@@ -26,7 +26,16 @@ public sealed class PortalSystem : SharedPortalSystem
         var timeouts = AllEntityQuery<PortalTimeoutComponent>();
         while (timeouts.MoveNext(out var uid, out var timeout))
         {
-            if (timeout.EnteredPortal != portal || TerminatingOrDeleted(uid))
+            if (TerminatingOrDeleted(uid))
+                continue;
+
+            if (timeout.ExitPortal == portal)
+            {
+                RemCompDeferred<PortalTimeoutComponent>(uid);
+                continue;
+            }
+
+            if (timeout.EnteredPortal != portal)
                 continue;
 
             // The traveler can still be standing in the exit portal.

@@ -240,6 +240,7 @@ public abstract class SharedPortalSystem : EntitySystem
         {
             var timeout = EnsureComp<PortalTimeoutComponent>(subject);
             timeout.EnteredPortal = ent;
+            timeout.ExitPortal = targetEntity;
             Dirty(subject, timeout);
         }
         // Orion-Edit-End

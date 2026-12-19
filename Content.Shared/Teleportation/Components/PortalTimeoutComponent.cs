@@ -16,4 +16,12 @@ public sealed partial class PortalTimeoutComponent : Component
     /// </summary>
     [ViewVariables, DataField, AutoNetworkedField]
     public EntityUid? EnteredPortal;
+
+    // Orion-Edit-Start
+    /// <summary>
+    /// Portal whose closure releases the timeout if the traveler has not left it yet.
+    /// </summary>
+    [DataField]
+    public EntityUid? ExitPortal;
+    // Orion-Edit-End
 }
