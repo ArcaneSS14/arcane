@@ -1,66 +1,52 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # From https://github.com/DeltaV-Station/Delta-v/
 name: PR Changelogs
+
 on:
-  pull_request_target:
-    types: [closed]
+  schedule:
+    - cron: '0 0 * * *' # 03:00 Moscow time
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: arcane-nightly-changelog
+  cancel-in-progress: false
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
-  CHANGELOG_DIR: ${{ vars.CHANGELOG_DIR || 'Resources/Changelog/ArcaneChangelog.yml' }}
-  PR_NUMBER: ${{ github.event.number }}
+  CHANGELOG_DIR: Resources/Changelog/ArcaneChangelog.yml
+  CHANGELOG_BASE_BRANCH: ${{ github.event.repository.default_branch }}
 
 jobs:
   changelog:
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
-    if: github.event.pull_request.merged == true
-
-    permissions:
-      contents: write
-
+    timeout-minutes: 10
     steps:
-      - name: Checkout Master
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          token: ${{ github.token }}
-          ref: ${{ vars.CHANGELOG_BRANCH || github.event.repository.default_branch }}
-
-      - name: Setup Git
-        shell: bash
-        env:
-          CHANGELOG_USER: ${{ vars.CHANGELOG_USER || 'arcane-changelog' }}
-          CHANGELOG_EMAIL: ${{ vars.CHANGELOG_EMAIL || '41898282+github-actions[bot]@users.noreply.github.com' }}
-        run: |
-          git config user.name "${CHANGELOG_USER}"
-          git config user.email "${CHANGELOG_EMAIL}"
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Tools/changelog/
+            /Resources/Changelog/ArcaneChangelog.yml
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20.x
-
-      - name: Install Dependencies
+          node-version: 24.x
+      - name: Install changelog dependencies
         working-directory: Tools/changelog
-        shell: bash
-        run: npm install --ignore-scripts --no-package-lock
-
-      - name: Generate Changelog
-        working-directory: Tools/changelog
-        shell: bash
-        run: node changelog.js
-
-      - name: Commit Changelog
-        shell: bash
-        env:
-          CHANGELOG_BRANCH: ${{ vars.CHANGELOG_BRANCH || github.event.repository.default_branch }}
-          CHANGELOG_MESSAGE: ${{ vars.CHANGELOG_MESSAGE || 'Automatic changelog update' }}
+        run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - name: Collect new entries
+        run: node Tools/changelog/changelog.js --snapshot "$(git rev-parse HEAD)"
+      - name: Commit changelog
         run: |
-          git add -- "${CHANGELOG_DIR}"
-
+          git add -- "$CHANGELOG_DIR"
           if git diff --cached --quiet; then
-            echo "Changelog не изменён."
+            echo "Changelog is unchanged."
             exit 0
           fi
-
-          git commit -m "${CHANGELOG_MESSAGE} (#${PR_NUMBER})"
-          git push origin "HEAD:${CHANGELOG_BRANCH}"
+          git -c user.name=arcane-changelog -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Automatic changelog update"
+          git push origin "HEAD:$CHANGELOG_BASE_BRANCH"

@@ -1,0 +1,13 @@
+- type: entity
+  parent: CrateCargoSecure
+  id: CrateCargoBitrunnerClothing
+  name: bitrunner clothing crate
+  description: Contains a set of bitrunner clothing - a coat, a jumpsuit and gloves.
+  components:
+  - type: EntityTableContainerFill
+    containers:
+      entity_storage: !type:AllSelector
+        children:
+        - id: ClothingOuterCoatBitrunner
+        - id: ClothingUniformBitrunner
+        - id: ClothingHandsGlovesBitrunner

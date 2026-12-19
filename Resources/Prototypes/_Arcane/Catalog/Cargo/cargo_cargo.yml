@@ -1,0 +1,9 @@
+- type: cargoProduct
+  id: CargoBitrunnerClothing
+  icon:
+    sprite: _Arcane/Clothing/OuterClothing/Coats/bitrunner_coat.rsi
+    state: icon
+  product: CrateCargoBitrunnerClothing
+  cost: 3000
+  category: cargoproduct-category-name-cargo
+  group: market

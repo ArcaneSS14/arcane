@@ -96,6 +96,8 @@ public sealed class DoorSystem : SharedDoorSystem
                 },
             },
         };
+
+        base.OnComponentInit(ent, ref args); // Arcane-Edit
     }
 
     private void OnAnimationCompleted(Entity<DoorComponent> ent, ref AnimationCompletedEvent args)

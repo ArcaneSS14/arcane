@@ -6,13 +6,17 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-import requests
-import os
-import subprocess
-from typing import Iterable
+from __future__ import annotations
 
-PUBLISH_TOKEN = os.environ["PUBLISH_TOKEN"]
-VERSION = os.environ["GITHUB_SHA"]
+import argparse
+import os
+import re
+import time
+from pathlib import Path
+from typing import Iterable
+from urllib.parse import urlsplit
+
+import requests
 
 RELEASE_DIR = "release"
 
@@ -26,56 +30,96 @@ ROBUST_CDN_URL = os.environ.get(
 )
 
 ROBUST_CDN_URL = ROBUST_CDN_URL.rstrip("/") + "/"
-FORK_ID = "arcane"
+PUBLIC_CDN_URL = (os.environ.get("ROBUST_CDN_PUBLIC_URL") or ROBUST_CDN_URL).rstrip("/") + "/"
+HTTP_TIMEOUT = (10, 300)
 
 def main():
-    session = requests.Session()
-    session.headers = {
-        "Authorization": f"Bearer {PUBLISH_TOKEN}",
-    }
+    parser = argparse.ArgumentParser(description="Publish packages to Robust.Cdn.")
+    parser.add_argument("--fork-id", default="arcane")
+    args = parser.parse_args()
+    version = os.environ["GITHUB_SHA"]
 
-    print(f"Starting publish on Robust.Cdn for version {VERSION}")
+    files = sorted(
+        os.path.join(RELEASE_DIR, name) for name in os.listdir(RELEASE_DIR)
+        if name == "SS14.Client.zip" or re.fullmatch(r"SS14\.Server_.+\.zip", name)
+    )
+    client = os.path.join(RELEASE_DIR, "SS14.Client.zip")
+    if client not in files or len(files) < 2 or not all(os.path.isfile(file) for file in files):
+        raise RuntimeError("Both a client package and a server package are required before publishing")
+
+    with requests.Session() as session:
+        session.headers.update({"Authorization": f"Bearer {os.environ['PUBLISH_TOKEN']}"})
+        publish(session, args.fork_id, version, files)
+
+    platforms = {Path(file).stem.removeprefix("SS14.Server_") for file in files if file != client}
+    wait_for_manifest(args.fork_id, version, platforms)
+    print("Version is listed in the public CDN manifest.")
+
+
+def publish(session: requests.Session, fork_id: str, version: str, files: Iterable[str]) -> None:
+    print(f"Starting publish on Robust.Cdn for version {version}")
 
     data = {
-        "version": VERSION,
+        "version": version,
         "engineVersion": get_engine_version(),
     }
     headers = {
         "Content-Type": "application/json"
     }
-    resp = session.post(f"{ROBUST_CDN_URL}fork/{FORK_ID}/publish/start", json=data, headers=headers)
+    resp = session.post(f"{ROBUST_CDN_URL}fork/{fork_id}/publish/start", json=data, headers=headers, timeout=HTTP_TIMEOUT)
     resp.raise_for_status()
     print("Publish successfully started, adding files...")
 
-    for file in get_files_to_publish():
+    for file in files:
         print(f"Publishing {file}")
         with open(file, "rb") as f:
             headers = {
                 "Content-Type": "application/octet-stream",
                 "Robust-Cdn-Publish-File": os.path.basename(file),
-                "Robust-Cdn-Publish-Version": VERSION
+                "Robust-Cdn-Publish-Version": version
             }
-            resp = session.post(f"{ROBUST_CDN_URL}fork/{FORK_ID}/publish/file", data=f, headers=headers)
+            resp = session.post(f"{ROBUST_CDN_URL}fork/{fork_id}/publish/file", data=f, headers=headers, timeout=HTTP_TIMEOUT)
 
         resp.raise_for_status()
 
     print("Successfully pushed files, finishing publish...")
 
     data = {
-        "version": VERSION
+        "version": version
     }
     headers = {
         "Content-Type": "application/json"
     }
-    resp = session.post(f"{ROBUST_CDN_URL}fork/{FORK_ID}/publish/finish", json=data, headers=headers)
+    resp = session.post(f"{ROBUST_CDN_URL}fork/{fork_id}/publish/finish", json=data, headers=headers, timeout=HTTP_TIMEOUT)
     resp.raise_for_status()
 
-    print("SUCCESS!")
 
-
-def get_files_to_publish() -> Iterable[str]:
-    for file in os.listdir(RELEASE_DIR):
-        yield os.path.join(RELEASE_DIR, file)
+def wait_for_manifest(fork_id: str, version: str, platforms: set[str]) -> None:
+    url = f"{PUBLIC_CDN_URL}fork/{fork_id}/manifest"
+    public = urlsplit(PUBLIC_CDN_URL)
+    with requests.Session() as session:
+        for attempt in range(12):
+            try:
+                response = session.get(url, headers={"Cache-Control": "no-cache"},
+                                       timeout=(10, 30), allow_redirects=False)
+                response.raise_for_status()
+                if not 200 <= response.status_code < 300:
+                    raise ValueError("Public manifest redirected")
+                build = response.json()["builds"][version]
+                urls = [build["client"]["url"], *(build["server"][platform]["url"] for platform in platforms)]
+                if all(
+                    isinstance(download, str) and not any(char.isspace() for char in download)
+                    and (parsed := urlsplit(download)).scheme in {"http", "https"}
+                    and (parsed.scheme, parsed.netloc) == (public.scheme, public.netloc)
+                    and parsed.path not in {"", "/"}
+                    for download in urls
+                ):
+                    return
+            except (requests.RequestException, KeyError, TypeError, ValueError):
+                pass
+            if attempt < 11:
+                time.sleep(5)
+    raise RuntimeError(f"CDN accepted publication but did not list {fork_id}/{version} with all packages")
 
 
 def get_engine_version() -> str:

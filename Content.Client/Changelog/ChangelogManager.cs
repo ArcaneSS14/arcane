@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+using System.IO; // Arcane
 using System.Linq;
 using System.Threading.Tasks;
 using Content.Shared.CCVar;
@@ -25,6 +26,19 @@ namespace Content.Client.Changelog
 
         private ISawmill _sawmill = default!;
 
+        // Arcane-Start: published snapshots may assign different numeric IDs to the same PR.
+        private const string ReadEntriesHeader = "arcane-changelog-read-v2";
+        private readonly HashSet<string> _readEntryKeys = new();
+        private Dictionary<int, string> _entryKeys = new();
+        private ResPath ReadEntriesPath => new($"/changelog_read_v2_{MainChangelogName}_{_configManager.GetCVar(CCVars.ServerId)}");
+        private ResPath LastReadIdPath => new($"/changelog_last_seen_{MainChangelogName}_{_configManager.GetCVar(CCVars.ServerId)}");
+
+        private static string EntryKey(ChangelogEntry entry) =>
+            string.IsNullOrWhiteSpace(entry.PullRequestUrl) ? $"id:{entry.Id}" : entry.PullRequestUrl.Trim();
+
+        public bool IsRead(ChangelogEntry entry) => _readEntryKeys.Contains(EntryKey(entry));
+        // Arcane-End
+
         public bool NewChangelogEntries { get; private set; }
         public int LastReadId { get; private set; }
         public int MaxId { get; private set; }
@@ -33,20 +47,20 @@ namespace Content.Client.Changelog
 
         /// <summary>
         ///     Ran when the user opens ("read") the changelog,
-        ///     stores the new ID to disk and clears <see cref="NewChangelogEntries"/>.
+        ///     stores the read entries to disk and clears <see cref="NewChangelogEntries"/>.
         /// </summary>
         /// <remarks>
-        ///     <see cref="LastReadId"/> is NOT cleared
-        ///     since that's used in the changelog menu to show the "since you last read" bar.
+        ///     The in-memory read snapshot is retained for the "since you last read" bar.
         /// </remarks>
         public void SaveNewReadId()
         {
+            // Arcane-Edit-Start: do not replace saved markers before the journal has loaded.
+            if (_entryKeys.Count == 0 || !TryWriteReadState(_readEntryKeys.Union(_entryKeys.Values), MaxId))
+                return;
+            // Arcane-Edit-End
+
             NewChangelogEntries = false;
             NewChangelogEntriesChanged?.Invoke();
-
-            using var sw = _resource.UserData.OpenWriteText(new ($"/changelog_last_seen_{_configManager.GetCVar(CCVars.ServerId)}"));
-
-            sw.Write(MaxId.ToString());
         }
 
         public async void Initialize()
@@ -71,7 +85,7 @@ namespace Content.Client.Changelog
                 return;
             }
 
-            var changelog = changelogs[0];
+            var changelog = mainChangelogs[0]; // Arcane-Edit: tab order does not identify the main journal.
             if (mainChangelogs.Length > 1)
             {
                 _sawmill.Error($"More than one file found in Resource/Changelog with name {MainChangelogName}");
@@ -83,22 +97,109 @@ namespace Content.Client.Changelog
             }
 
             MaxId = changelog.Entries.Max(c => c.Id);
+            _entryKeys = changelog.Entries.ToDictionary(c => c.Id, EntryKey); // Arcane
 
             CheckLastSeenEntry();
         }
 
         private void CheckLastSeenEntry()
         {
-            var path = new ResPath($"/changelog_last_seen_{_configManager.GetCVar(CCVars.ServerId)}");
-            if (_resource.UserData.TryReadAllText(path, out var lastReadIdText))
+            // Arcane-Edit-Start
+            LastReadId = 0;
+            _readEntryKeys.Clear();
+            if (_resource.UserData.TryReadAllText(ReadEntriesPath, out var readEntriesText))
             {
-                LastReadId = int.Parse(lastReadIdText);
+                if (TryReadEntryKeys(readEntriesText, out var keys))
+                {
+                    _readEntryKeys.UnionWith(keys);
+                    if (_resource.UserData.TryReadAllText(LastReadIdPath, out var lastReadIdText) &&
+                        int.TryParse(lastReadIdText, out var lastReadId) && lastReadId >= 0)
+                    {
+                        LastReadId = lastReadId;
+                    }
+                }
+            }
+            else
+            {
+                var legacyPath = new ResPath($"/changelog_last_seen_{_configManager.GetCVar(CCVars.ServerId)}");
+                if (_resource.UserData.TryReadAllText(legacyPath, out var legacyText) &&
+                    int.TryParse(legacyText, out var legacyId) && legacyId >= 0 &&
+                    (legacyId == 0 || _entryKeys.ContainsKey(legacyId)))
+                {
+                    // Existing IDs are preserved, so migrate only a marker belonging to this journal.
+                    LastReadId = legacyId;
+                    _readEntryKeys.UnionWith(_entryKeys.Where(entry => entry.Key <= legacyId).Select(entry => entry.Value));
+                    TryWriteReadState(_readEntryKeys, LastReadId);
+                }
             }
 
-            NewChangelogEntries = LastReadId < MaxId;
+            NewChangelogEntries = _entryKeys.Values.Any(key => !_readEntryKeys.Contains(key));
+            // Arcane-Edit-End
 
             NewChangelogEntriesChanged?.Invoke();
         }
+
+        // Arcane-Start
+        private static bool TryReadEntryKeys(string text, out HashSet<string> keys)
+        {
+            keys = new HashSet<string>();
+            using var reader = new StringReader(text);
+            if (reader.ReadLine() != ReadEntriesHeader)
+                return false;
+
+            while (reader.ReadLine() is { } key)
+            {
+                if (!IsValidEntryKey(key))
+                    return false;
+
+                keys.Add(key);
+            }
+
+            return true;
+        }
+
+        private static bool IsValidEntryKey(string key)
+        {
+            if (key.StartsWith("id:", StringComparison.Ordinal))
+                return int.TryParse(key[3..], out var id) && id >= 0 && key == $"id:{id}";
+
+            if (key != key.Trim())
+                return false;
+
+            try
+            {
+                var uri = new Uri(key);
+                return uri.IsAbsoluteUri && !string.IsNullOrEmpty(uri.Host) &&
+                       (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private bool TryWriteReadState(IEnumerable<string> keys, int lastReadId)
+        {
+            try
+            {
+                using (TextWriter writer = _resource.UserData.OpenWriteText(ReadEntriesPath))
+                {
+                    writer.WriteLine(ReadEntriesHeader);
+                    foreach (var key in keys.OrderBy(key => key, StringComparer.Ordinal))
+                        writer.WriteLine(key);
+                }
+
+                using TextWriter idWriter = _resource.UserData.OpenWriteText(LastReadIdPath);
+                idWriter.Write(lastReadId.ToString());
+                return true;
+            }
+            catch (Exception error)
+            {
+                _sawmill.Error($"Unable to save changelog read state: {error.Message}");
+                return false;
+            }
+        }
+        // Arcane-End
 
         private void OnServerIdCVarChanged(string newValue)
         {

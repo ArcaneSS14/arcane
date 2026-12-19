@@ -1,4 +1,5 @@
 using Content.Shared.Kitchen;
+using System.Linq;
 
 namespace Content.IntegrationTests.Tests.WizdenContentFreeze;
 
@@ -23,7 +24,9 @@ public sealed class WizdenContentFreeze
 
         var protoMan = server.ProtoMan;
 
-        var recipesCount = protoMan.Count<FoodRecipePrototype>();
+        // Arcane's shawarma is intentional fork content, outside Wizden's frozen recipe set.
+        var recipesCount = protoMan.EnumeratePrototypes<FoodRecipePrototype>()
+            .Count(recipe => recipe.ID != "RecipeShawarma");
         var recipesLimit = 230; // Goobstation lmao?
 
         if (recipesCount > recipesLimit)

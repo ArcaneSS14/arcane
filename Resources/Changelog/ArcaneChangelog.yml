@@ -7,6 +7,8 @@ Entries:
       message: Да да приколы
   id: 1
   time: '2026-08-05T12:43:13.0000000+00:00'
+  prNumber: 181
+  url: https://github.com/ArcaneSS14/arcane/pull/181
 - author: Vecortys
   changes:
     - type: Remove
@@ -15,6 +17,8 @@ Entries:
       message: Ротация карт была ужесточена.
   id: 2
   time: '2026-08-06T11:33:58.0000000+00:00'
+  prNumber: 183
+  url: https://github.com/ArcaneSS14/arcane/pull/183
 - author: Vecortys
   changes:
     - type: Tweak
@@ -26,6 +30,8 @@ Entries:
         антагониста, а сама концепция не позволяет как-либо изменить его.
   id: 3
   time: '2026-08-06T14:27:05.0000000+00:00'
+  prNumber: 184
+  url: https://github.com/ArcaneSS14/arcane/pull/184
 - author: UmbiMax
   changes:
     - type: Tweak
@@ -36,12 +42,16 @@ Entries:
         новый стиль.
   id: 4
   time: '2026-08-06T17:21:07.0000000+00:00'
+  prNumber: 180
+  url: https://github.com/ArcaneSS14/arcane/pull/180
 - author: Vecortys
   changes:
     - type: Tweak
       message: Уровень хаоса в динамиках был повышен.
   id: 5
   time: '2026-08-07T11:49:35.0000000+00:00'
+  prNumber: 189
+  url: https://github.com/ArcaneSS14/arcane/pull/189
 - author: ReWAFFlution
   changes:
     - type: Fix
@@ -54,6 +64,8 @@ Entries:
       message: КПБ вернулся голос
   id: 6
   time: '2026-08-07T12:39:47.0000000+00:00'
+  prNumber: 167
+  url: https://github.com/ArcaneSS14/arcane/pull/167
 - author: seemah
   changes:
     - type: Add
@@ -62,12 +74,16 @@ Entries:
         Ратвара.
   id: 7
   time: '2026-08-07T13:45:32.0000000+00:00'
+  prNumber: 186
+  url: https://github.com/ArcaneSS14/arcane/pull/186
 - author: Vecortys
   changes:
     - type: Tweak
       message: Шрифт был изменён согласно результатам голосования.
   id: 8
   time: '2026-08-07T21:11:31.0000000+00:00'
+  prNumber: 192
+  url: https://github.com/ArcaneSS14/arcane/pull/192
 - author: seemah, Bulbo44key
   changes:
     - type: Add
@@ -76,12 +92,16 @@ Entries:
       message: Спрайты аркан были переделаны.
   id: 9
   time: '2026-08-09T12:34:43.0000000+00:00'
+  prNumber: 175
+  url: https://github.com/ArcaneSS14/arcane/pull/175
 - author: Kat_L
   changes:
     - type: Fix
       message: Исправлена локализация консоли восстановления ИИ и Станционного ИИ.
   id: 10
   time: '2026-08-09T12:37:44.0000000+00:00'
+  prNumber: 193
+  url: https://github.com/ArcaneSS14/arcane/pull/193
 - author: ReWAFFlution, shimorio
   changes:
     - type: Fix
@@ -110,24 +130,32 @@ Entries:
       message: Метаболизм работает корректно
   id: 11
   time: '2026-08-09T13:35:22.0000000+00:00'
+  prNumber: 197
+  url: https://github.com/ArcaneSS14/arcane/pull/197
 - author: Vecortys
   changes:
     - type: Fix
       message: Давайте сделаем вид что очередь теперь корректно работает
   id: 12
   time: '2026-08-09T21:15:17.0000000+00:00'
+  prNumber: 200
+  url: https://github.com/ArcaneSS14/arcane/pull/200
 - author: seemah
   changes:
     - type: Tweak
       message: Максимальный рост ксено был увеличен.
   id: 13
   time: '2026-08-10T07:48:26.0000000+00:00'
+  prNumber: 201
+  url: https://github.com/ArcaneSS14/arcane/pull/201
 - author: ReWAFFlution, shimorio
   changes:
     - type: Add
       message: Добавлен поиск в послераундный манифест
   id: 14
   time: '2026-08-11T08:41:41.0000000+00:00'
+  prNumber: 203
+  url: https://github.com/ArcaneSS14/arcane/pull/203
 - author: 'Vecortys '
   changes:
     - type: Tweak
@@ -136,6 +164,8 @@ Entries:
         слышно, если ваш персонаж восклицает (соо заканчивается на ! )
   id: 15
   time: '2026-08-11T10:36:53.0000000+00:00'
+  prNumber: 205
+  url: https://github.com/ArcaneSS14/arcane/pull/205
 - author: Vecortys
   changes:
     - type: Remove
@@ -144,6 +174,8 @@ Entries:
         проблем.
   id: 16
   time: '2026-08-11T16:56:56.0000000+00:00'
+  prNumber: 208
+  url: https://github.com/ArcaneSS14/arcane/pull/208
 - author: Vecortys
   changes:
     - type: Tweak
@@ -152,12 +184,16 @@ Entries:
         тира будут требоваться более редкие и сложные в получении материалы.
   id: 17
   time: '2026-08-11T21:19:59.0000000+00:00'
+  prNumber: 209
+  url: https://github.com/ArcaneSS14/arcane/pull/209
 - author: kl3n-kl3n
   changes:
     - type: Add
       message: Добавлен кулдаун на использование БС кристаллов на 3 секунды.
   id: 18
   time: '2026-08-12T18:23:35.0000000+00:00'
+  prNumber: 190
+  url: https://github.com/ArcaneSS14/arcane/pull/190
 - author: seemah
   changes:
     - type: Fix
@@ -166,6 +202,8 @@ Entries:
         исправлена.
   id: 19
   time: '2026-08-12T18:25:57.0000000+00:00'
+  prNumber: 211
+  url: https://github.com/ArcaneSS14/arcane/pull/211
 - author: seemah
   changes:
     - type: Fix
@@ -176,18 +214,24 @@ Entries:
       message: Нианы теперь жжжужжжат по-русски.
   id: 20
   time: '2026-08-12T18:36:46.0000000+00:00'
+  prNumber: 195
+  url: https://github.com/ArcaneSS14/arcane/pull/195
 - author: seemah
   changes:
     - type: Add
       message: Портированы новые декали.
   id: 21
   time: '2026-08-13T10:10:03.0000000+00:00'
+  prNumber: 182
+  url: https://github.com/ArcaneSS14/arcane/pull/182
 - author: Vecortys
   changes:
     - type: Remove
       message: Система ерп органов вырезана.
   id: 22
   time: '2026-08-13T10:25:57.0000000+00:00'
+  prNumber: 215
+  url: https://github.com/ArcaneSS14/arcane/pull/215
 - author: ChangelingRUES
   changes:
     - type: Tweak
@@ -217,6 +261,8 @@ Entries:
         теперь Silo в каюте. На мосту и у стойки ГП стоит принтер документов.
   id: 23
   time: '2026-08-13T14:56:16.0000000+00:00'
+  prNumber: 210
+  url: https://github.com/ArcaneSS14/arcane/pull/210
 - author: ReWAFFlution, Zekins3366, oldschool_otaku
   changes:
     - type: Add
@@ -229,12 +275,16 @@ Entries:
       message: Клоны и злые двойники получают ТТС оригинала
   id: 24
   time: '2026-08-14T14:09:31.0000000+00:00'
+  prNumber: 202
+  url: https://github.com/ArcaneSS14/arcane/pull/202
 - author: seemah
   changes:
     - type: Add
       message: Добавлен трек для ивента.
   id: 25
   time: '2026-08-15T17:48:25.0000000+00:00'
+  prNumber: 221
+  url: https://github.com/ArcaneSS14/arcane/pull/221
 - author: Vecortys
   changes:
     - type: Add
@@ -247,6 +297,8 @@ Entries:
       message: Сервер рнд теперь работает только в рамках текущего грида.
   id: 26
   time: '2026-08-15T23:30:04.0000000+00:00'
+  prNumber: 225
+  url: https://github.com/ArcaneSS14/arcane/pull/225
 - author: Vecortys
   changes:
     - type: Fix
@@ -259,18 +311,24 @@ Entries:
         процентов.
   id: 27
   time: '2026-08-16T07:28:59.0000000+00:00'
+  prNumber: 226
+  url: https://github.com/ArcaneSS14/arcane/pull/226
 - author: seemah, Bulbo44key
   changes:
     - type: Add
       message: Добавлены новые спонсорские вещи сервисному отделу.
   id: 28
   time: '2026-08-16T10:25:17.0000000+00:00'
+  prNumber: 159
+  url: https://github.com/ArcaneSS14/arcane/pull/159
 - author: ReWAFFlution
   changes:
     - type: Tweak
       message: Непонятная речь получила локализацию
   id: 29
   time: '2026-08-16T10:52:12.0000000+00:00'
+  prNumber: 199
+  url: https://github.com/ArcaneSS14/arcane/pull/199
 - author: Kat_L
   changes:
     - type: Add
@@ -284,6 +342,8 @@ Entries:
       message: В шкаф Вардена добавлена пара ингибиторов агрессии
   id: 30
   time: '2026-08-16T11:01:07.0000000+00:00'
+  prNumber: 146
+  url: https://github.com/ArcaneSS14/arcane/pull/146
 - author: seemah
   changes:
     - type: Add
@@ -292,6 +352,8 @@ Entries:
       message: Добавлены спонсорские плащи для отделов.
   id: 31
   time: '2026-08-17T03:15:30.0000000+00:00'
+  prNumber: 224
+  url: https://github.com/ArcaneSS14/arcane/pull/224
 - author: ReWAFFlution
   changes:
     - type: Tweak
@@ -300,18 +362,24 @@ Entries:
       message: Кошачий акцент теперь удаляется если взять "Без акцента"
   id: 32
   time: '2026-08-17T03:17:01.0000000+00:00'
+  prNumber: 220
+  url: https://github.com/ArcaneSS14/arcane/pull/220
 - author: Gebura1984
   changes:
     - type: Add
       message: Добавлен новый случайны ивент.
   id: 33
   time: '2026-08-17T03:22:54.0000000+00:00'
+  prNumber: 196
+  url: https://github.com/ArcaneSS14/arcane/pull/196
 - author: UmbiMax
   changes:
     - type: Tweak
       message: Апстрим.
   id: 34
   time: '2026-08-18T06:55:14.0000000+00:00'
+  prNumber: 216
+  url: https://github.com/ArcaneSS14/arcane/pull/216
 - author: ReWAFFlution
   changes:
     - type: Fix
@@ -320,12 +388,16 @@ Entries:
       message: Близнецу передается голос владельца пояса "gemini"
   id: 35
   time: '2026-08-18T08:22:07.0000000+00:00'
+  prNumber: 232
+  url: https://github.com/ArcaneSS14/arcane/pull/232
 - author: seemah
   changes:
     - type: Add
       message: Добавлены новые щитспавн-катаны.
   id: 36
   time: '2026-08-18T10:16:00.0000000+00:00'
+  prNumber: 231
+  url: https://github.com/ArcaneSS14/arcane/pull/231
 - author: 'SShved  '
   changes:
     - type: Fix
@@ -420,12 +492,16 @@ Entries:
       message: Гидракины больше не могут быть клонированы.
   id: 37
   time: '2026-08-18T19:47:53.0000000+00:00'
+  prNumber: 236
+  url: https://github.com/ArcaneSS14/arcane/pull/236
 - author: Vecortys
   changes:
     - type: Tweak
       message: Стоимость изучений сб ветки была повышена.
   id: 38
   time: '2026-08-19T20:32:50.0000000+00:00'
+  prNumber: 239
+  url: https://github.com/ArcaneSS14/arcane/pull/239
 - author: SShved
   changes:
     - type: Add
@@ -442,6 +518,8 @@ Entries:
       message: Уязвимость Мотыльков к колющему урону снижена с 20% до 10%.
   id: 39
   time: '2026-08-19T22:53:19.0000000+00:00'
+  prNumber: 241
+  url: https://github.com/ArcaneSS14/arcane/pull/241
 - author: ReWAFFlution, Corvax
   changes:
     - type: Add
@@ -450,6 +528,8 @@ Entries:
       message: Карты становятся доступными в зависимости от минимального онлайна
   id: 40
   time: '2026-08-21T14:48:16.0000000+00:00'
+  prNumber: 223
+  url: https://github.com/ArcaneSS14/arcane/pull/223
 - author: klekmen
   changes:
     - type: Tweak
@@ -458,6 +538,8 @@ Entries:
         спрайт печати, а не центкомовский
   id: 41
   time: '2026-08-21T15:17:39.0000000+00:00'
+  prNumber: 243
+  url: https://github.com/ArcaneSS14/arcane/pull/243
 - author: ReWAFFlution
   changes:
     - type: Tweak
@@ -496,6 +578,8 @@ Entries:
       message: Исправлено сило
   id: 42
   time: '2026-08-21T15:54:45.0000000+00:00'
+  prNumber: 212
+  url: https://github.com/ArcaneSS14/arcane/pull/212
 - author: Vecortys
   changes:
     - type: Add
@@ -516,6 +600,7 @@ Entries:
   id: 43
   time: '2026-08-22T09:19:45.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/246
+  prNumber: 246
 - author: HappyRoach
   changes:
     - type: Fix
@@ -525,6 +610,7 @@ Entries:
   id: 44
   time: '2026-08-23T14:54:29.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/248
+  prNumber: 248
 - author: ChangelingRUES
   changes:
     - type: Tweak
@@ -541,6 +627,7 @@ Entries:
   id: 45
   time: '2026-08-24T10:58:24.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/244
+  prNumber: 244
 - author: ReWAFFlution
   changes:
     - type: Add
@@ -555,6 +642,7 @@ Entries:
   id: 46
   time: '2026-08-24T14:23:00.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/250
+  prNumber: 250
 - author: Axilmon
   changes:
     - type: Add
@@ -566,6 +654,7 @@ Entries:
   id: 47
   time: '2026-08-24T16:22:27.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/227
+  prNumber: 227
 - author: UmbiMax
   changes:
     - type: Tweak
@@ -614,6 +703,7 @@ Entries:
   id: 48
   time: '2026-08-25T15:11:11.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/249
+  prNumber: 249
 - author: UmbiMax
   changes:
     - type: Tweak
@@ -621,6 +711,7 @@ Entries:
   id: 49
   time: '2026-08-26T10:59:32.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/259
+  prNumber: 259
 - author: Vecortys
   changes:
     - type: Tweak
@@ -632,6 +723,7 @@ Entries:
   id: 50
   time: '2026-08-26T13:05:30.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/262
+  prNumber: 262
 - author: seemah
   changes:
     - type: Fix
@@ -649,6 +741,7 @@ Entries:
   id: 51
   time: '2026-08-26T17:03:40.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/242
+  prNumber: 242
 - author: GrinDers
   changes:
     - type: Add
@@ -662,6 +755,7 @@ Entries:
   id: 52
   time: '2026-08-27T07:54:07.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/264
+  prNumber: 264
 - author: ReWAFFlution, oldschool_otaku, Snorkcom
   changes:
     - type: Add
@@ -669,6 +763,7 @@ Entries:
   id: 53
   time: '2026-08-27T07:56:34.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/258
+  prNumber: 258
 - author: Vecortys
   changes:
     - type: Tweak
@@ -676,6 +771,7 @@ Entries:
   id: 54
   time: '2026-08-28T11:26:55.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/268
+  prNumber: 268
 - author: Vecortys
   changes:
     - type: Add
@@ -683,6 +779,7 @@ Entries:
   id: 55
   time: '2026-08-28T11:35:16.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/270
+  prNumber: 270
 - author: Vecortys
   changes:
     - type: Tweak
@@ -696,6 +793,7 @@ Entries:
   id: 56
   time: '2026-08-28T13:39:06.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/271
+  prNumber: 271
 - author: UmbiMax
   changes:
     - type: Tweak
@@ -703,6 +801,7 @@ Entries:
   id: 57
   time: '2026-08-28T14:35:19.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/269
+  prNumber: 269
 - author: Kat_L
   changes:
     - type: Add
@@ -722,6 +821,7 @@ Entries:
   id: 58
   time: '2026-08-30T07:59:03.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/235
+  prNumber: 235
 - author: Vecortys
   changes:
     - type: Add
@@ -731,6 +831,7 @@ Entries:
   id: 59
   time: '2026-08-30T13:04:37.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/275
+  prNumber: 275
 - author: Kideo000
   changes:
     - type: Tweak
@@ -738,6 +839,7 @@ Entries:
   id: 60
   time: '2026-08-30T14:53:02.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/273
+  prNumber: 273
 - author: ReWAFFlution
   changes:
     - type: Tweak
@@ -758,6 +860,7 @@ Entries:
   id: 61
   time: '2026-08-30T18:21:20.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/263
+  prNumber: 263
 - author: ReWAFFlution
   changes:
     - type: Add
@@ -781,6 +884,7 @@ Entries:
   id: 62
   time: '2026-08-31T04:06:11.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/257
+  prNumber: 257
 - author: seemah
   changes:
     - type: Add
@@ -788,6 +892,7 @@ Entries:
   id: 63
   time: '2026-08-31T15:29:01.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/178
+  prNumber: 178
 - author: UmbiMax
   changes:
     - type: Tweak
@@ -795,6 +900,7 @@ Entries:
   id: 64
   time: '2026-08-31T16:09:32.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/254
+  prNumber: 254
 - author: UmbiMax
   changes:
     - type: Tweak
@@ -802,6 +908,7 @@ Entries:
   id: 65
   time: '2026-08-31T18:27:03.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/101
+  prNumber: 101
 - author: badjuju
   changes:
     - type: Fix
@@ -809,6 +916,7 @@ Entries:
   id: 66
   time: '2026-09-01T04:34:57.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/272
+  prNumber: 272
 - author: ReWAFFlution
   changes:
     - type: Tweak
@@ -818,6 +926,7 @@ Entries:
   id: 67
   time: '2026-09-01T04:36:15.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/280
+  prNumber: 280
 - author: Kideo000
   changes:
     - type: Add
@@ -829,6 +938,7 @@ Entries:
   id: 68
   time: '2026-09-01T16:03:25.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/283
+  prNumber: 283
 - author: HappyRoach
   changes:
     - type: Tweak
@@ -836,6 +946,7 @@ Entries:
   id: 69
   time: '2026-09-01T18:31:59.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/285
+  prNumber: 285
 - author: GrinDers
   changes:
     - type: Add
@@ -851,6 +962,7 @@ Entries:
   id: 70
   time: '2026-09-02T06:53:57.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/286
+  prNumber: 286
 - author: UmbiMax
   changes:
     - type: Fix
@@ -864,6 +976,7 @@ Entries:
   id: 71
   time: '2026-09-02T08:03:57.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/284
+  prNumber: 284
 - author: UmbiMax
   changes:
     - type: Tweak
@@ -889,6 +1002,7 @@ Entries:
   id: 72
   time: '2026-09-02T18:54:13.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/289
+  prNumber: 289
 - author: ReWAFFlution
   changes:
     - type: Tweak
@@ -900,6 +1014,7 @@ Entries:
   id: 73
   time: '2026-09-03T03:23:26.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/291
+  prNumber: 291
 - author: Valklria
   changes:
     - type: Tweak
@@ -907,6 +1022,7 @@ Entries:
   id: 74
   time: '2026-09-03T08:36:18.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/292
+  prNumber: 292
 - author: badjuju
   changes:
     - type: Tweak
@@ -918,6 +1034,7 @@ Entries:
   id: 75
   time: '2026-09-03T18:12:56.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/287
+  prNumber: 287
 - author: badjuju
   changes:
     - type: Add
@@ -931,6 +1048,7 @@ Entries:
   id: 76
   time: '2026-09-03T19:33:49.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/256
+  prNumber: 256
 - author: ReWAFFlution, thxmqninq, FunkyStation
   changes:
     - type: Add
@@ -938,6 +1056,7 @@ Entries:
   id: 77
   time: '2026-09-04T02:21:47.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/276
+  prNumber: 276
 - author: Willow18
   changes:
     - type: Tweak
@@ -947,6 +1066,7 @@ Entries:
   id: 78
   time: '2026-09-04T02:54:24.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/290
+  prNumber: 290
 - author: Vecortys
   changes:
     - type: Tweak
@@ -956,6 +1076,7 @@ Entries:
   id: 79
   time: '2026-09-04T06:42:01.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/296
+  prNumber: 296
 - author: UmbiMax
   changes:
     - type: Tweak
@@ -986,6 +1107,7 @@ Entries:
   id: 80
   time: '2026-09-06T14:19:03.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/304
+  prNumber: 304
 - author: badjuju
   changes:
     - type: Tweak
@@ -993,6 +1115,7 @@ Entries:
   id: 81
   time: '2026-09-06T14:21:27.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/301
+  prNumber: 301
 - author: 18egor05
   changes:
     - type: Tweak
@@ -1002,6 +1125,7 @@ Entries:
   id: 82
   time: '2026-09-06T14:24:07.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/298
+  prNumber: 298
 - author: seemah, Bulbo44key
   changes:
     - type: Add
@@ -1009,6 +1133,7 @@ Entries:
   id: 83
   time: '2026-09-06T15:30:35.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/303
+  prNumber: 303
 - author: ReWAFFlution
   changes:
     - type: Tweak
@@ -1030,6 +1155,7 @@ Entries:
   id: 84
   time: '2026-09-06T15:37:59.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/293
+  prNumber: 293
 - author: Valklria
   changes:
     - type: Add
@@ -1037,6 +1163,7 @@ Entries:
   id: 85
   time: '2026-09-06T15:44:28.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/277
+  prNumber: 277
 - author: ReWAFFlution
   changes:
     - type: Tweak
@@ -1044,6 +1171,7 @@ Entries:
   id: 86
   time: '2026-09-07T07:15:50.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/311
+  prNumber: 311
 - author: ChangelingRUES
   changes:
     - type: Add
@@ -1058,6 +1186,7 @@ Entries:
   id: 87
   time: '2026-09-07T07:17:56.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/312
+  prNumber: 312
 - author: ReWAFFlution
   changes:
     - type: Add
@@ -1065,6 +1194,7 @@ Entries:
   id: 88
   time: '2026-09-07T10:02:41.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/310
+  prNumber: 310
 - author: Kinar
   changes:
     - type: Add
@@ -1072,6 +1202,7 @@ Entries:
   id: 89
   time: '2026-09-07T10:09:17.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/302
+  prNumber: 302
 - author: HappyRoach
   changes:
     - type: Tweak
@@ -1079,6 +1210,7 @@ Entries:
   id: 90
   time: '2026-09-07T14:07:53.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/308
+  prNumber: 308
 - author: ReWAFFlution
   changes:
     - type: Add
@@ -1088,6 +1220,7 @@ Entries:
   id: 91
   time: '2026-09-08T04:43:50.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/317
+  prNumber: 317
 - author: UmbiMax
   changes:
     - type: Tweak
@@ -1111,6 +1244,7 @@ Entries:
   id: 92
   time: '2026-09-08T17:58:57.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/320
+  prNumber: 320
 - author: ChangelingRUES
   changes:
     - type: Add
@@ -1127,6 +1261,7 @@ Entries:
   id: 93
   time: '2026-09-08T18:02:12.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/319
+  prNumber: 319
 - author: Hero_010
   changes:
     - type: Add
@@ -1134,6 +1269,7 @@ Entries:
   id: 94
   time: '2026-09-08T18:07:04.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/309
+  prNumber: 309
 - author: Vecortys
   changes:
     - type: Add
@@ -1141,6 +1277,7 @@ Entries:
   id: 95
   time: '2026-09-08T21:51:30.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/324
+  prNumber: 324
 - author: ReWAFFlution
   changes:
     - type: Add
@@ -1150,6 +1287,7 @@ Entries:
   id: 96
   time: '2026-09-09T03:17:03.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/323
+  prNumber: 323
 - author: ReWAFFlution
   changes:
     - type: Tweak
@@ -1161,6 +1299,7 @@ Entries:
   id: 97
   time: '2026-09-09T07:23:51.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/315
+  prNumber: 315
 - author: ChangelingRUES
   changes:
     - type: Tweak
@@ -1179,6 +1318,7 @@ Entries:
   id: 98
   time: '2026-09-09T09:16:57.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/327
+  prNumber: 327
 - author: Vecortys
   changes:
     - type: Fix
@@ -1188,6 +1328,7 @@ Entries:
   id: 99
   time: '2026-09-09T21:54:33.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/329
+  prNumber: 329
 - author: Vecortys
   changes:
     - type: Tweak
@@ -1197,6 +1338,7 @@ Entries:
   id: 100
   time: '2026-09-09T21:56:17.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/330
+  prNumber: 330
 - author: Vecortys
   changes:
     - type: Tweak
@@ -1208,6 +1350,7 @@ Entries:
   id: 101
   time: '2026-09-10T21:22:08.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/334
+  prNumber: 334
 - author: ReWAFFlution
   changes:
     - type: Add
@@ -1223,6 +1366,7 @@ Entries:
   id: 102
   time: '2026-09-11T06:44:34.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/322
+  prNumber: 322
 - author: ChangelingRUES
   changes:
     - type: Fix
@@ -1232,6 +1376,7 @@ Entries:
   id: 103
   time: '2026-09-11T07:00:20.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/336
+  prNumber: 336
 - author: Kinar_7
   changes:
     - type: Tweak
@@ -1239,6 +1384,7 @@ Entries:
   id: 104
   time: '2026-09-11T07:20:06.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/337
+  prNumber: 337
 - author: Vecortys
   changes:
     - type: Add
@@ -1249,6 +1395,7 @@ Entries:
   media:
     - >-
       https://github.com/user-attachments/assets/d3de3e47-8925-413c-ad5f-c3b0a0e3af2d
+  prNumber: 339
 - author: HappyRoach
   changes:
     - type: Add
@@ -1267,6 +1414,7 @@ Entries:
       https://github.com/user-attachments/assets/a1c3293f-2d07-4748-a90b-817199571cca
     - >-
       https://github.com/user-attachments/assets/f5ebe9f4-e4ab-4451-b817-240149105dd6
+  prNumber: 331
 - author: ReWAFFlution
   changes:
     - type: Fix
@@ -1278,6 +1426,7 @@ Entries:
   id: 107
   time: '2026-09-11T13:38:45.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/340
+  prNumber: 340
 - author: ReWAFFlution
   changes:
     - type: Fix
@@ -1290,6 +1439,7 @@ Entries:
   media:
     - >-
       https://discord.com/channels/1500050446444658711/1502261682397909112/1548307405652238376
+  prNumber: 345
 - author: Kinar_7
   changes:
     - type: Tweak
@@ -1297,6 +1447,7 @@ Entries:
   id: 109
   time: '2026-09-12T16:28:06.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/338
+  prNumber: 338
 - author: ReWAFFlution
   changes:
     - type: Tweak
@@ -1310,6 +1461,7 @@ Entries:
   media:
     - >-
       https://github.com/user-attachments/assets/390f91f3-7369-46c5-947c-987ad8539d1b
+  prNumber: 342
 - author: ReWAFFlution
   changes:
     - type: Tweak
@@ -1342,6 +1494,7 @@ Entries:
       https://github.com/user-attachments/assets/ce272c5f-e659-4779-9c1f-a1de41f579f0
     - >-
       https://github.com/user-attachments/assets/3e48769b-e305-4ef0-94bb-1f0f0bc18deb
+  prNumber: 333
 - author: Vecortys
   changes:
     - type: Tweak
@@ -1417,6 +1570,7 @@ Entries:
   id: 112
   time: '2026-09-12T21:41:03.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/351
+  prNumber: 351
 - author: HappyRoach
   changes:
     - type: Tweak
@@ -1427,6 +1581,7 @@ Entries:
   media:
     - >-
       https://github.com/user-attachments/assets/29ee4323-ba3c-4615-8299-dba6b2241e8f
+  prNumber: 350
 - author: 0RK
   changes:
     - type: Add
@@ -1447,6 +1602,7 @@ Entries:
   id: 115
   time: '2026-09-13T13:54:31.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/328
+  prNumber: 328
 - author: 0RK
   changes:
     - type: Add
@@ -1519,6 +1675,7 @@ Entries:
   id: 121
   time: '2026-09-15T09:39:18.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/363
+  prNumber: 363
 - author: Kat_L
   changes:
     - type: Tweak
@@ -1558,6 +1715,7 @@ Entries:
   id: 122
   time: '2026-09-15T09:40:34.0000000+00:00'
   url: https://github.com/ArcaneSS14/arcane/pull/355
+  prNumber: 355
 - author: ReWAFFlution
   changes:
     - type: Tweak
@@ -1599,6 +1757,7 @@ Entries:
       https://github.com/user-attachments/assets/d0902644-83a9-4baf-9b2c-2bbac99c5a0d
     - >-
       https://github.com/user-attachments/assets/8ae086eb-b09f-4117-93a1-a6f2261ddcc6
+  prNumber: 364
 - author: PuroSlavKing, ReWAFFlution
   changes:
     - type: Add
@@ -4758,3 +4917,1206 @@ Entries:
   media:
     - >-
       https://github.com/user-attachments/assets/21308db9-2697-48ec-bdfc-cfadce34bebc
+- author: RabbitBat
+  changes:
+    - type: Fix
+      message: >-
+        Роли ГК, Адьютанта, АВД теперь доступны для присоединения на хай-поп
+        Фланде.
+  id: 332
+  time: '2026-11-23T06:12:37.0000000+00:00'
+  prNumber: 632
+  url: https://github.com/ArcaneSS14/arcane/pull/632
+- author: Rorkh
+  changes:
+    - type: Fix
+      message: Исправлена работа контратак
+  id: 333
+  time: '2026-11-23T17:29:49.0000000+00:00'
+  prNumber: 612
+  url: https://github.com/ArcaneSS14/arcane/pull/612
+  media:
+    - >-
+      https://github.com/user-attachments/assets/90a201d4-1fe4-4b2c-8563-8372f30a51b4
+- author: Kinar7
+  changes:
+    - type: Add
+      message: >-
+        В карго можно заказать ящики со случайным оружием арсенала: пистолеты,
+        ПП, лёгкие и тяжёлые винтовки, помповые и автоматические дробовики,
+        энергетическое оружие.
+  id: 334
+  time: '2026-11-23T17:34:13.0000000+00:00'
+  prNumber: 640
+  url: https://github.com/ArcaneSS14/arcane/pull/640
+  media:
+    - >-
+      https://github.com/user-attachments/assets/863db599-d8b5-4c57-95a0-1bae8c911b64
+- author: Kinar7
+  changes:
+    - type: Fix
+      message: Гарпии и арахниды больше не задыхаются, если долго стоят на месте.
+  id: 335
+  time: '2026-11-24T03:08:40.0000000+00:00'
+  prNumber: 637
+  url: https://github.com/ArcaneSS14/arcane/pull/637
+- author: Kinar7
+  changes:
+    - type: Fix
+      message: >-
+        В ящиках случайного оружия теперь столько же стволов, сколько в обычных
+        ящиках.
+    - type: Remove
+      message: Из ящиков случайного оружия убрано оружие ГСБ.
+  id: 336
+  time: '2026-11-24T07:46:10.0000000+00:00'
+  prNumber: 644
+  url: https://github.com/ArcaneSS14/arcane/pull/644
+- author: seemah
+  changes:
+    - type: Fix
+      message: >-
+        Поступали жалобы, что антагонистов стало слишком мало для СБ. Теперь
+        ГСБ, кадеты и детектив тоже учитываются при начислении очков хаоса, а не
+        только офицеры.
+  id: 337
+  time: '2026-11-24T13:23:06.0000000+00:00'
+  prNumber: 641
+  url: https://github.com/ArcaneSS14/arcane/pull/641
+- author: Kinar7
+  changes:
+    - type: Tweak
+      message: >-
+        увеличение количества проджектайлов нелетального режима энергодробовика
+        с 3 > 4
+  id: 338
+  time: '2026-11-28T05:38:58.0000000+00:00'
+  prNumber: 656
+  url: https://github.com/ArcaneSS14/arcane/pull/656
+- author: Kinar7
+  changes:
+    - type: Add
+      message: >-
+        Добавлен золотой МК-58 для опытных сотрудников службы безопасности (70
+        часов в отделе), его можно выбрать в снаряжении.
+    - type: Add
+      message: >-
+        Золотой МК-58 можно купить в магазине чемодана представителя
+        НаноТрейзен.
+  id: 339
+  time: '2026-11-28T06:05:27.0000000+00:00'
+  prNumber: 654
+  url: https://github.com/ArcaneSS14/arcane/pull/654
+  media:
+    - >-
+      https://github.com/user-attachments/assets/a1db827b-4bb0-4111-95b7-2383f0cb7746
+- author: seemah, Bulbo44key
+  changes:
+    - type: Add
+      message: Добавлена новая причёска - облачная.
+  id: 340
+  time: '2026-11-28T06:29:21.0000000+00:00'
+  prNumber: 650
+  url: https://github.com/ArcaneSS14/arcane/pull/650
+  media:
+    - >-
+      https://github.com/user-attachments/assets/4abcbceb-99c8-4154-b85d-1ccffde2ad0e
+    - >-
+      https://github.com/user-attachments/assets/6e3aa3a6-6f72-4850-b3b0-163b6b788dc5
+    - >-
+      https://github.com/user-attachments/assets/79c425a2-547b-4f4d-b740-df65b3101b19
+    - >-
+      https://github.com/user-attachments/assets/ca1e71e3-21ad-41a9-b9b3-988dc1254d17
+- author: Kinar7
+  changes:
+    - type: Tweak
+      message: >-
+        Теперь в поясе СБ будет спавнится светошумовая и слезоточивая граната,
+        вместо станнера
+  id: 341
+  time: '2026-11-28T06:30:26.0000000+00:00'
+  prNumber: 645
+  url: https://github.com/ArcaneSS14/arcane/pull/645
+- author: Kinar7
+  changes:
+    - type: Fix
+      message: Плату детектора контрабанды теперь можно упаковать в упаковщике.
+  id: 342
+  time: '2026-11-28T07:59:33.0000000+00:00'
+  prNumber: 638
+  url: https://github.com/ArcaneSS14/arcane/pull/638
+- author: Kinar7
+  changes:
+    - type: Tweak
+      message: заменил калибр дробовика мехов с .50 на .8
+  id: 343
+  time: '2026-11-28T08:00:35.0000000+00:00'
+  prNumber: 614
+  url: https://github.com/ArcaneSS14/arcane/pull/614
+- author: seemah
+  changes:
+    - type: Tweak
+      message: >-
+        Теперь персонажи с трейтом "социофобия" при первом объятии перед
+        падением в панической атаке наносят двукратный рукопашный урон в руку.
+        Если продолжить донимать такого персонажа, то будет 20% шанс получить от
+        него троекратный рукопашный урон в голову.
+  id: 344
+  time: '2026-11-28T08:01:39.0000000+00:00'
+  prNumber: 619
+  url: https://github.com/ArcaneSS14/arcane/pull/619
+  media:
+    - >-
+      https://github.com/user-attachments/assets/fef28d04-0e96-4075-be1b-36fd2c023787
+- author: Kinar7
+  changes:
+    - type: Add
+      message: >-
+        В ДО СБ добавлены три типа вооружения: нелетальное, гибридное и
+        летальное. 
+    - type: Tweak
+      message: >-
+        Экипаж обязан открыто носить ID-карту в Синий и Янтарный код, а в
+        Янтарный ещё и держать датчики в режиме координат.
+    - type: Tweak
+      message: >-
+        При понижении кода СБ сдаёт вооружение и снаряжение, не положенные по
+        новому коду.
+    - type: Tweak
+      message: Боевые мехи доступны СБ только с Янтарного кода.
+    - type: Tweak
+      message: >-
+        Запрет закупать боевое снаряжение до Синего кода теперь действует на
+        весь отдел СБ, а не только на ГСБ.
+    - type: Tweak
+      message: >-
+        Смотритель командует СБ как старший по званию, но приказы Главы СБ выше.
+        Лицензии на оружие теперь выдаёт Глава СБ.
+    - type: Tweak
+      message: В Зелёный и Синий код СБ обязана назвать задержанному статью.
+    - type: Tweak
+      message: Юридическая неприкосновенность снимается при увольнении от ЦК.
+    - type: Tweak
+      message: >-
+        Таблица угроз переписана: убраны антагонисты, которых нет в игре,
+        добавлены существующие, обновлены коды и уровни опасности.
+    - type: Remove
+      message: >-
+        По просьбе одного из викиделов: Из таблицы угроз убрана колонка «Код
+        после устранения».
+  id: 345
+  time: '2026-11-28T08:04:22.0000000+00:00'
+  prNumber: 618
+  url: https://github.com/ArcaneSS14/arcane/pull/618
+- author: Kinar7
+  changes:
+    - type: Tweak
+      message: >-
+        Пушка мехов ZFI «Сжигатель» получила собственный спрайт. Слева старый
+        спрайт mecha_laser, справа новый:
+  id: 346
+  time: '2026-11-28T10:12:50.0000000+00:00'
+  prNumber: 657
+  url: https://github.com/ArcaneSS14/arcane/pull/657
+  media:
+    - >-
+      https://github.com/user-attachments/assets/84f04306-cdce-4104-ac2e-87af7d7a1f0a
+- author: EngineerLND
+  changes:
+    - type: Add
+      message: >-
+        Добавлена возможность использовать панель взаимодействий и ERP панель за
+        КПБ и некоторые шасси боргов.
+    - type: Add
+      message: Теперь пол борга определяется через пол пешки.
+    - type: Fix
+      message: >-
+        Исправлена логика действия "Дернуть за крыло". Теперь оно работает по
+        отношению к нианам, а не только у нианов.
+    - type: Fix
+      message: Исправлены ошибки в текстах некоторых действий в панели.
+    - type: Fix
+      message: Исправлена работа действия "сидеть" для боргов.
+  id: 347
+  time: '2026-11-28T15:33:19.0000000+00:00'
+  prNumber: 651
+  url: https://github.com/ArcaneSS14/arcane/pull/651
+  media:
+    - >-
+      https://github.com/user-attachments/assets/d33b954d-95e8-431b-b9a4-2aeba4e84579
+    - >-
+      https://github.com/user-attachments/assets/00bbc25a-75dd-4b62-8fda-01e610eef092
+    - >-
+      https://github.com/user-attachments/assets/cdb1b535-2f33-48a8-adf2-b80425d0bc88
+- author: Kinar7
+  changes:
+    - type: Add
+      message: >-
+        Добавлен индуктор СБ. Его можно напечатать на техфабе СБ после изучения
+        той же технологии, что открывает обычные индукторы.
+    - type: Add
+      message: На техфабе СБ теперь можно печатать все мегабатареи.
+  id: 348
+  time: '2026-11-29T04:04:48.0000000+00:00'
+  prNumber: 652
+  url: https://github.com/ArcaneSS14/arcane/pull/652
+  media:
+    - >-
+      https://github.com/user-attachments/assets/af50f881-007f-42e8-8617-8652be1cf332
+- author: Kinar7
+  changes:
+    - type: Tweak
+      message: >-
+        Переработан урон магазинного лазерного оружия, кроме LMG и перегруженных
+        SMG-ячеек.
+    - type: Tweak
+      message: >-
+        Перегруженные ячейки больше не дают меньше выстрелов, но медленнее
+        заряжаются и дороже в производстве.
+    - type: Tweak
+      message: CR-2 Hera переделана в медленную полуавтоматическую винтовку.
+    - type: Tweak
+      message: У магазинного лазерного оружия, кроме LMG, увеличен запас выстрелов.
+    - type: Tweak
+      message: >-
+        Лазерный револьвер EG-1 Taro заметно усилен: урон всех револьверных
+        энергоячеек увеличен, перегруженная ячейка теперь даёт 8 выстрелов
+        вместо 4.
+  id: 349
+  time: '2026-11-29T04:08:27.0000000+00:00'
+  prNumber: 653
+  url: https://github.com/ArcaneSS14/arcane/pull/653
+- author: Rorkh
+  changes:
+    - type: Fix
+      message: Фикс импланта зарядки от ЛКП
+  id: 350
+  time: '2026-11-29T04:10:25.0000000+00:00'
+  prNumber: 609
+  url: https://github.com/ArcaneSS14/arcane/pull/609
+- author: Kinar7
+  changes:
+    - type: Fix
+      message: Мидгейм антагонисты вновь будут спавнится в секрет средний
+  id: 351
+  time: '2026-11-27T01:30:11.0000000+00:00'
+  prNumber: 655
+  url: https://github.com/ArcaneSS14/arcane/pull/655
+- author: seemah
+  changes:
+    - type: Fix
+      message: Ксеноморфы больше не задыхаются.
+  id: 352
+  time: '2026-12-08T05:47:02.0000000+00:00'
+  prNumber: 663
+  url: https://github.com/ArcaneSS14/arcane/pull/663
+- author: Kinar7
+  changes:
+    - type: Remove
+      message: >-
+        Одежда битраннера больше не выпадает из ящика с наградой битрана. (У вас
+        осталось пальто в битранмаге за 1000 с чем-то поинтов)
+    - type: Add
+      message: В карго добавлен ящик с одеждой битраннера.
+  id: 353
+  time: '2026-12-08T05:48:04.0000000+00:00'
+  prNumber: 659
+  url: https://github.com/ArcaneSS14/arcane/pull/659
+- author: UmbiMax
+  changes:
+    - type: Fix
+      message: Исправлен учёт количества майнерславина и люксуариума при лечении.
+    - type: Tweak
+      message: >-
+        Восстановлен прежний баланс хилиума и нитриума. Нитрозилплазмид больше
+        не блокирует сон от хилиума.
+  id: 354
+  time: '2026-12-08T11:34:45.0000000+00:00'
+  prNumber: 666
+  url: https://github.com/ArcaneSS14/arcane/pull/666
+- author: Kinar7
+  changes:
+    - type: Add
+      message: >-
+        Добавлен синтезатор мяса, который делает сырое мясо из биомассы. Плата
+        открывается технологией «Гидропоника».
+  id: 355
+  time: '2026-12-09T07:59:44.0000000+00:00'
+  prNumber: 661
+  url: https://github.com/ArcaneSS14/arcane/pull/661
+  media:
+    - >-
+      https://github.com/user-attachments/assets/ae91011d-048f-4d42-a807-39dc296e6e32
+- author: hekkra
+  changes:
+    - type: Add
+      message: Добавлена овчарка для службы безопасности.
+  id: 356
+  time: '2026-12-09T08:03:14.0000000+00:00'
+  prNumber: 664
+  url: https://github.com/ArcaneSS14/arcane/pull/664
+- author: Kinar7
+  changes:
+    - type: Tweak
+      message: >-
+        Урон летальных ячеек лазерного револьвера EG-1 Taro снижен примерно на
+        15%.
+  id: 357
+  time: '2026-12-09T08:04:38.0000000+00:00'
+  prNumber: 658
+  url: https://github.com/ArcaneSS14/arcane/pull/658
+- author: seemah
+  changes:
+    - type: Fix
+      message: >-
+        Направленные урановые окна и бронеокна теперь также можно построить и
+        разобрать.
+    - type: Add
+      message: Теперь можно также делать маленький и направленный вентиляторы!!!
+  id: 358
+  time: '2026-12-09T08:10:05.0000000+00:00'
+  prNumber: 625
+  url: https://github.com/ArcaneSS14/arcane/pull/625
+  media:
+    - >-
+      https://github.com/user-attachments/assets/9ee86bee-20ed-40d1-b8a3-59c6119de3e5
+- author: seemah
+  changes:
+    - type: Add
+      message: >-
+        Добавлены кастомные звуки плача, смеха, храпа, вздоха и чихания у таяров
+        (p.s. на видео звуки обрывающиеся и лагающие, потому что у меня сама по
+        себе локалка работает плохо из-за слабого железа).
+  id: 359
+  time: '2026-12-09T08:11:46.0000000+00:00'
+  prNumber: 610
+  url: https://github.com/ArcaneSS14/arcane/pull/610
+  media:
+    - >-
+      https://github.com/user-attachments/assets/8f8d76d4-10d4-46eb-9080-feb9dd0082b3
+- author: Kinar7
+  changes:
+    - type: Add
+      message: >-
+        Противоударный, противолазерный и баллистический щиты можно нацепить за
+        спину
+  id: 360
+  time: '2026-12-13T05:33:33.0000000+00:00'
+  prNumber: 672
+  url: https://github.com/ArcaneSS14/arcane/pull/672
+  media:
+    - >-
+      https://github.com/user-attachments/assets/cf359a9d-621a-4556-92c4-e5d955e12a3c
+- author: Pcolik505
+  changes:
+    - type: Fix
+      message: Исправлена формулировка эксперимента на сканирование экипировки мехов.
+    - type: Tweak
+      message: >-
+        Синты теперь подходят на эксперимент со сканированием киборгов, но не
+        подходят на эксперимент со сканированием ксенорас.
+  id: 361
+  time: '2026-12-13T05:34:48.0000000+00:00'
+  prNumber: 669
+  url: https://github.com/ArcaneSS14/arcane/pull/669
+- author: hekkra
+  changes:
+    - type: Add
+      message: >-
+        Добавлена возможность овчарке использовать ночное зрение, перетаскивать
+        предметы, брать цели в крепкий захват, говорить на собачьем языке и
+        языке вульпканинов, открывать шлюзы с техническим доступом, использовать
+        звуковые действия вульпканинов.
+    - type: Add
+      message: >-
+        Добавлена возможность овчарке пользоваться механикой преследования цели
+        по следу как у вульпканинов.
+  id: 362
+  time: '2026-12-13T19:20:01.0000000+00:00'
+  prNumber: 671
+  url: https://github.com/ArcaneSS14/arcane/pull/671
+- author: Pcolik505
+  changes:
+    - type: Add
+      message: Добавлено много нового лута в лотереи каргонии.
+  id: 363
+  time: '2026-12-13T19:24:18.0000000+00:00'
+  prNumber: 670
+  url: https://github.com/ArcaneSS14/arcane/pull/670
+- author: sshved1k
+  changes:
+    - type: Tweak
+      message: Изменен лейблинг.
+  id: 364
+  time: '2026-05-15T08:41:41.0000000+00:00'
+  prNumber: 6
+  url: https://github.com/ArcaneSS14/arcane/pull/6
+  media:
+    - >-
+      https://github.com/user-attachments/assets/196015f1-54c3-4bba-9aec-bcc003b10a7a
+- author: SShved
+  changes:
+    - type: Add
+      message: Добавлена новая музыка в лобби.
+  id: 365
+  time: '2026-05-29T05:36:58.0000000+00:00'
+  prNumber: 19
+  url: https://github.com/ArcaneSS14/arcane/pull/19
+- author: seemah, seraphim, Bulbo44key, theanemone
+  changes:
+    - type: Add
+      message: Добавлен новый хвост и уши для родентий.
+    - type: Add
+      message: Добавлены новые причёски.
+    - type: Add
+      message: Добавлены новые рога для аркан.
+  id: 366
+  time: '2026-05-29T16:23:15.0000000+00:00'
+  prNumber: 18
+  url: https://github.com/ArcaneSS14/arcane/pull/18
+  media:
+    - >-
+      https://github.com/user-attachments/assets/804a12ca-1cd6-45f7-90c7-5ad13d433173
+    - >-
+      https://github.com/user-attachments/assets/b57426e7-e0ac-401f-9604-2e9397248efd
+    - >-
+      https://github.com/user-attachments/assets/f8980b14-83ab-402e-8c9c-f2bb80f91d27
+    - >-
+      https://github.com/user-attachments/assets/34395e97-6f57-4d07-9bd4-0fda79c0079c
+    - >-
+      https://github.com/user-attachments/assets/a659229c-75cb-4f45-ae84-4bf4dc198223
+    - >-
+      https://github.com/user-attachments/assets/1f03b8aa-641d-4c17-b5c2-e1dc3c53e710
+    - >-
+      https://github.com/user-attachments/assets/dabff142-3118-483c-8de6-56482c95f514
+    - >-
+      https://github.com/user-attachments/assets/dc9a18ad-b841-4c51-bd2d-a414e3bad65f
+    - >-
+      https://github.com/user-attachments/assets/d962c011-ab38-409c-94d2-bc64f037c4a8
+    - >-
+      https://github.com/user-attachments/assets/a912adc3-0a00-4cbe-8022-51c97db16647
+    - >-
+      https://github.com/user-attachments/assets/d5f15e53-fc02-4bae-bc04-9429187abdc1
+- author: seemah, Bulbo44key
+  changes:
+    - type: Add
+      message: Добавлена кастомизация ксеноморфов.
+    - type: Fix
+      message: Исправлено отображение блеска и трахей.
+  id: 367
+  time: '2026-05-31T10:49:34.0000000+00:00'
+  prNumber: 16
+  url: https://github.com/ArcaneSS14/arcane/pull/16
+  media:
+    - >-
+      https://github.com/user-attachments/assets/558f692e-c187-4de4-99f6-994553f77310
+    - >-
+      https://github.com/user-attachments/assets/1f342e01-e4f9-4fe5-b6be-cf27a2c76009
+    - >-
+      https://github.com/user-attachments/assets/6a02c488-496e-43fb-a037-7e52b6adbd17
+    - >-
+      https://github.com/user-attachments/assets/10cd3347-53aa-4be3-a229-cca2ce7c7e0f
+    - >-
+      https://github.com/user-attachments/assets/f1c4c995-c2aa-4255-a834-10a238697806
+- author: seemah
+  changes:
+    - type: Fix
+      message: Починены маркинги ксеноморфов.
+  id: 368
+  time: '2026-06-02T18:08:27.0000000+00:00'
+  prNumber: 29
+  url: https://github.com/ArcaneSS14/arcane/pull/29
+- author: MataVsn
+  changes:
+    - type: Add
+      message: Мантия последователя Жнеца
+  id: 369
+  time: '2026-06-02T18:13:06.0000000+00:00'
+  prNumber: 28
+  url: https://github.com/ArcaneSS14/arcane/pull/28
+  media:
+    - >-
+      https://github.com/user-attachments/assets/beac7261-1b36-4b7c-bb46-3f0a509d0d48
+- author: MataVsn
+  changes:
+    - type: Add
+      message: Добавлены индикаторы возбуждения, оргазм и сперма как отдельный реагент.
+  id: 370
+  time: '2026-06-03T17:51:20.0000000+00:00'
+  prNumber: 24
+  url: https://github.com/ArcaneSS14/arcane/pull/24
+  media:
+    - >-
+      https://github.com/user-attachments/assets/c82a7d96-b3f1-4703-8faa-5d13c949da6f
+    - >-
+      https://github.com/user-attachments/assets/235408e3-90ab-4dda-9610-925a16127d01
+    - >-
+      https://github.com/user-attachments/assets/5db16130-663c-4b43-bfc2-b177ffc1923d
+- author: MataVsn
+  changes:
+    - type: Add
+      message: >-
+        Добавлены новые 12 видов цветов, их семена в ботанику, их крафты венков
+        и букетов. А так же возможность их заказать в карго. Автор этих
+        прекрасных цветов - seraphimttt
+  id: 371
+  time: '2026-06-05T19:51:51.0000000+00:00'
+  prNumber: 37
+  url: https://github.com/ArcaneSS14/arcane/pull/37
+  media:
+    - >-
+      https://github.com/user-attachments/assets/cc168578-73cb-4b31-80ed-cee8fe4fe6ad
+    - >-
+      https://github.com/user-attachments/assets/7ef220d6-ceab-4796-abd6-ef173a900a6b
+- author: seemah
+  changes:
+    - type: Add
+      message: Добавлены новые взаимодействия в панель.
+  id: 372
+  time: '2026-06-05T20:58:23.0000000+00:00'
+  prNumber: 20
+  url: https://github.com/ArcaneSS14/arcane/pull/20
+  media:
+    - >-
+      https://github.com/user-attachments/assets/99fc6459-db9f-4330-baa6-ea2fe70409d1
+- author: blad_bochar
+  changes:
+    - type: Add
+      message: Добавлена черта лисьего хвоста.
+  id: 373
+  time: '2026-06-05T21:06:45.0000000+00:00'
+  prNumber: 36
+  url: https://github.com/ArcaneSS14/arcane/pull/36
+  media:
+    - >-
+      https://github.com/user-attachments/assets/1c00c2b8-1afe-4d1b-af75-934e56941ee7
+    - >-
+      https://github.com/user-attachments/assets/878802ee-e48b-4a22-9f20-c0d7523121b4
+- author: Axilmon
+  changes:
+    - type: Fix
+      message: SmokingSystem.vape
+  id: 374
+  time: '2026-06-06T07:28:42.0000000+00:00'
+  prNumber: 26
+  url: https://github.com/ArcaneSS14/arcane/pull/26
+- author: MataVsn
+  changes:
+    - type: Add
+      message: Добавлен визуальный оверлей спермы на теле.
+    - type: Add
+      message: Женские выделения выделены в отдельный реагент с отличающимся цветом.
+    - type: Add
+      message: Новые спрайты луж спермы и выделений.
+  id: 375
+  time: '2026-06-06T08:58:05.0000000+00:00'
+  prNumber: 31
+  url: https://github.com/ArcaneSS14/arcane/pull/31
+  media:
+    - >-
+      https://github.com/user-attachments/assets/7146e908-0f1c-40e9-98f0-7a21ce20aaf1
+- author: MataVsn
+  changes:
+    - type: Fix
+      message: Хитбокс и рост ксеноморфов теперь нормальные.
+  id: 376
+  time: '2026-06-07T01:04:49.0000000+00:00'
+  prNumber: 39
+  url: https://github.com/ArcaneSS14/arcane/pull/39
+- author: MataVsn
+  changes:
+    - type: Tweak
+      message: Перебалансированы слот-машины и карго-лотерея.
+  id: 377
+  time: '2026-06-08T09:12:44.0000000+00:00'
+  prNumber: 41
+  url: https://github.com/ArcaneSS14/arcane/pull/41
+- author: seemah
+  changes:
+    - type: Tweak
+      message: Ксеноморфы больше не усваивают газы.
+  id: 378
+  time: '2026-06-08T17:48:11.0000000+00:00'
+  prNumber: 43
+  url: https://github.com/ArcaneSS14/arcane/pull/43
+- author: seemah, Bulbo44key
+  changes:
+    - type: Add
+      message: Добавлены новые элементы кастомизации ксено
+  id: 379
+  time: '2026-06-08T17:50:26.0000000+00:00'
+  prNumber: 44
+  url: https://github.com/ArcaneSS14/arcane/pull/44
+  media:
+    - >-
+      https://github.com/user-attachments/assets/0323ac8f-2f08-41ee-b183-a134a30b7449
+- author: blad_bochar
+  changes:
+    - type: Add
+      message: Добавлены напольные светильники с их вариациями.
+  id: 380
+  time: '2026-06-10T14:02:49.0000000+00:00'
+  prNumber: 38
+  url: https://github.com/ArcaneSS14/arcane/pull/38
+  media:
+    - >-
+      https://github.com/user-attachments/assets/4cce4612-b010-4b6a-bb27-93a2df40484e
+- author: Vecortys
+  changes:
+    - type: Add
+      message: Апстрим!
+  id: 381
+  time: '2026-06-17T11:09:10.0000000+00:00'
+  prNumber: 66
+  url: https://github.com/ArcaneSS14/arcane/pull/66
+- author: seemah, seraphim
+  changes:
+    - type: Add
+      message: Добавлен лавмат и его содержимое.
+  id: 382
+  time: '2026-06-22T21:40:27.0000000+00:00'
+  prNumber: 21
+  url: https://github.com/ArcaneSS14/arcane/pull/21
+  media:
+    - >-
+      https://github.com/user-attachments/assets/af323fb2-b72e-4117-bf25-1992d50a8e12
+- author: seemah
+  changes:
+    - type: Add
+      message: Добавлен пивной мерч.
+  id: 383
+  time: '2026-06-23T16:47:09.0000000+00:00'
+  prNumber: 81
+  url: https://github.com/ArcaneSS14/arcane/pull/81
+  media:
+    - >-
+      https://github.com/user-attachments/assets/27890ae4-93aa-4e2b-852d-86c2ca69159d
+- author: seemah
+  changes:
+    - type: Add
+      message: Портированы новые декали.
+  id: 384
+  time: '2026-06-23T22:08:16.0000000+00:00'
+  prNumber: 83
+  url: https://github.com/ArcaneSS14/arcane/pull/83
+- author: seemah
+  changes:
+    - type: Tweak
+      message: Изменён спрайт лавмата.
+  id: 385
+  time: '2026-06-24T00:29:33.0000000+00:00'
+  prNumber: 80
+  url: https://github.com/ArcaneSS14/arcane/pull/80
+- author: seemah
+  changes:
+    - type: Tweak
+      message: Изменены некоторые звуки эмоутов ксено.
+  id: 386
+  time: '2026-06-24T17:18:10.0000000+00:00'
+  prNumber: 89
+  url: https://github.com/ArcaneSS14/arcane/pull/89
+- author: UmbiMax
+  changes:
+    - type: Fix
+      message: Фикс названия папки репозитория в локализации прототипов.
+  id: 387
+  time: '2026-07-01T18:52:13.0000000+00:00'
+  prNumber: 105
+  url: https://github.com/ArcaneSS14/arcane/pull/105
+- author: UmbiMax
+  changes:
+    - type: Tweak
+      message: Локализация факсов ЦК
+  id: 388
+  time: '2026-07-02T23:04:49.0000000+00:00'
+  prNumber: 108
+  url: https://github.com/ArcaneSS14/arcane/pull/108
+- author: seemah
+  changes:
+    - type: Add
+      message: >-
+        Добавлены новые элементы одежды в лодауты некоторых должностей для
+        донатеров второго уровня.
+  id: 389
+  time: '2026-07-10T12:32:32.0000000+00:00'
+  prNumber: 127
+  url: https://github.com/ArcaneSS14/arcane/pull/127
+  media:
+    - >-
+      https://github.com/user-attachments/assets/6915ddf8-0e0b-4c50-b3e8-5db6bb303052
+    - >-
+      https://github.com/user-attachments/assets/2acfbe2a-3591-4a98-9c50-842a94337a40
+    - >-
+      https://github.com/user-attachments/assets/40002acf-c667-48a3-88e3-e0dfbb155fec
+    - >-
+      https://github.com/user-attachments/assets/cd287e56-2b52-4d3c-a386-c9ed87f052d0
+    - >-
+      https://github.com/user-attachments/assets/c38cd9cd-1bc8-483b-aad5-7dd74e07e504
+- author: ReWAFFlution
+  changes:
+    - type: Add
+      message: Ёкаи(Они) теперь снова доступны!
+  id: 390
+  time: '2026-07-28T16:05:15.0000000+00:00'
+  prNumber: 145
+  url: https://github.com/ArcaneSS14/arcane/pull/145
+- author: UmbiMax
+  changes:
+    - type: Tweak
+      message: |-
+        Небольшая пачка респрайтов с ТГ13 и наших спрайтеров.
+        - Туфли(сейчас кеды) от Imaginos16(TG13).
+        - Вещмешки с ТГ13, но вариант для атмоса от prazat с ADT.
+        - От себя респрайты некоторых гарнитур.
+        - От _flamberg_ или Gustov респрайт тагилы InteQ.
+  id: 391
+  time: '2026-07-29T15:25:41.0000000+00:00'
+  prNumber: 136
+  url: https://github.com/ArcaneSS14/arcane/pull/136
+  media:
+    - >-
+      https://github.com/user-attachments/assets/800316aa-8bd5-48f7-bc9f-63fcde81bd50
+    - >-
+      https://github.com/user-attachments/assets/e8ab2aaa-df62-4739-b3ef-3f5ab473135a
+    - >-
+      https://github.com/user-attachments/assets/f042f42e-7dff-49bf-b8e1-c4dc95cca695
+- author: UmbiMax
+  changes:
+    - type: Add
+      message: >-
+        Новая(старая, но свежая) карта WonderBox, значительно переработанная в
+        плане визуала и мелочей.
+  id: 392
+  time: '2026-07-31T10:45:52.0000000+00:00'
+  prNumber: 160
+  url: https://github.com/ArcaneSS14/arcane/pull/160
+- author: UmbiMax
+  changes:
+    - type: Fix
+      message: >-
+        Исправлена загрузка шаттлов, Центрального Командования и станционных
+        карт.
+  id: 393
+  time: '2026-07-31T12:55:03.0000000+00:00'
+  prNumber: 164
+  url: https://github.com/ArcaneSS14/arcane/pull/164
+- author: ReWAFFlution, Umbi_Max, shimorio
+  changes:
+    - type: Fix
+      message: борги могут брать материалы и вырываться из граба
+    - type: Fix
+      message: Закуп антагонистов в манифесте теперь отображается
+    - type: Fix
+      message: Сабля ГСБ теперь заряжается
+    - type: Fix
+      message: Вору убран пацифизм
+    - type: Fix
+      message: Теперь наборов для ушибов/мазей/пакетов с кровью/бинтов реально 15
+    - type: Fix
+      message: Взаимодействие через E с наэлектризованными ентити бьют током
+    - type: Fix
+      message: Ныне запускаются абсолютно все карты
+  id: 394
+  time: '2026-08-01T10:14:35.0000000+00:00'
+  prNumber: 161
+  url: https://github.com/ArcaneSS14/arcane/pull/161
+- author: HappyRoach
+  changes:
+    - type: Fix
+      message: Очки битрана вновь корректно начисляются.
+  id: 395
+  time: '2026-08-01T10:15:48.0000000+00:00'
+  prNumber: 166
+  url: https://github.com/ArcaneSS14/arcane/pull/166
+- author: 0RK
+  changes:
+    - type: Fix
+      message: >-
+        Исправлен смех и возвращена озвучка "Мар" у шедовкинов. Возвращены очки
+        в стартовый пресет инженеров и атмосов. Подправлен лодаут ГСБ
+    - type: Add
+      message: Добавлен перевод перчаток СБ в лодауте
+  id: 396
+  time: '2026-08-03T10:31:57.0000000+00:00'
+  prNumber: 169
+  url: https://github.com/ArcaneSS14/arcane/pull/169
+- author: Vecortys
+  changes:
+    - type: Fix
+      message: КПБ добавлена ерп панель.
+  id: 397
+  time: '2026-08-05T12:25:08.0000000+00:00'
+  prNumber: 179
+  url: https://github.com/ArcaneSS14/arcane/pull/179
+- author: Vecortys
+  changes:
+    - type: Tweak
+      message: Базовый шрифт в игре был изменён.
+  id: 398
+  time: '2026-08-06T17:24:40.0000000+00:00'
+  prNumber: 185
+  url: https://github.com/ArcaneSS14/arcane/pull/185
+- author: seemah
+  changes:
+    - type: Tweak
+      message: Ксеноморфы теперь могут таскать вещи хвостом.
+  id: 399
+  time: '2026-08-09T12:36:52.0000000+00:00'
+  prNumber: 194
+  url: https://github.com/ArcaneSS14/arcane/pull/194
+- author: seemah
+  changes:
+    - type: Add
+      message: Добавлены новые элементы кастомизации ксеноморфов
+  id: 400
+  time: '2026-08-12T18:31:56.0000000+00:00'
+  prNumber: 187
+  url: https://github.com/ArcaneSS14/arcane/pull/187
+  media:
+    - >-
+      https://github.com/user-attachments/assets/54494ead-ce6b-4941-a970-644f174af8ee
+- author: seemah
+  changes:
+    - type: Tweak
+      message: Максимальный возраст ксеноморфов увеличен до 1000.
+    - type: Tweak
+      message: Максимальный возраст дворфов увеличен до 400.
+    - type: Tweak
+      message: Минимальный возраст кпб увеличен до 18.
+  id: 401
+  time: '2026-08-12T18:32:45.0000000+00:00'
+  prNumber: 176
+  url: https://github.com/ArcaneSS14/arcane/pull/176
+- author: EmoGarbage404, Etvy, prazat911, Morb0, moonheart08, Gebura1984
+  changes:
+    - type: Add
+      message: >-
+        Добавлены иконы, кресты, стулья, диваны, мраморные статуи, мусор для
+        обломков, праздничные фентифлюшки с ADT.
+  id: 402
+  time: '2026-08-26T15:40:15.0000000+00:00'
+  prNumber: 255
+  url: https://github.com/ArcaneSS14/arcane/pull/255
+- author: Vecortys
+  changes:
+    - type: Remove
+      message: Общая частота связи была выключена.
+    - type: Tweak
+      message: Секрет+ Хаос теперь создаёт крупных антагонистов.
+  id: 403
+  time: '2026-08-27T09:30:16.0000000+00:00'
+  prNumber: 266
+  url: https://github.com/ArcaneSS14/arcane/pull/266
+- author: Kinar
+  changes:
+    - type: Add
+      message: Добавлены раздатчики алкоголя и безалкоголя
+    - type: Fix
+      message: Исправлена локализация энерго синтизатора еды.
+  id: 404
+  time: '2026-09-06T15:34:27.0000000+00:00'
+  prNumber: 300
+  url: https://github.com/ArcaneSS14/arcane/pull/300
+- author: Valklria
+  changes:
+    - type: Add
+      message: Добавлен комплект нижнего белья клана паука.
+  id: 405
+  time: '2026-09-06T15:35:56.0000000+00:00'
+  prNumber: 295
+  url: https://github.com/ArcaneSS14/arcane/pull/295
+- author: klekmen
+  changes:
+    - type: Fix
+      message: Исправлено описание КЗ.
+  id: 406
+  time: '2026-09-07T07:14:31.0000000+00:00'
+  prNumber: 314
+  url: https://github.com/ArcaneSS14/arcane/pull/314
+- author: klekmen
+  changes:
+    - type: Fix
+      message: Исправлены модификаторы в Корпоративном законе.
+  id: 407
+  time: '2026-09-07T07:14:43.0000000+00:00'
+  prNumber: 313
+  url: https://github.com/ArcaneSS14/arcane/pull/313
+- author: ReWAFFlution
+  changes:
+    - type: Add
+      message: Добавлена возможность ставить многим расам кастомные названия расы.
+  id: 408
+  time: '2026-09-12T15:39:45.0000000+00:00'
+  prNumber: 335
+  url: https://github.com/ArcaneSS14/arcane/pull/335
+  media:
+    - >-
+      https://github.com/user-attachments/assets/35a4c912-0411-4cba-a62f-ea1b1a7c2f1c
+    - >-
+      https://github.com/user-attachments/assets/03af34f3-e3d9-45b1-96a2-6a1db88bc91f
+    - >-
+      https://github.com/user-attachments/assets/9c7a7d69-5b10-4bb2-b9dd-685b498417a6
+    - >-
+      https://github.com/user-attachments/assets/64e824e7-70dd-430d-8c04-046b9c2f536e
+- author: Vecortys
+  changes:
+    - type: Tweak
+      message: >-
+        Слайм: Сопротивление колющему 15% уязвимости -> 25% сопротивления.
+        Уязвимость режущему 15% -> 25%.
+    - type: Tweak
+      message: >-
+        Рептилия: Сопротивление режущему 0% -> 30%. Уязвимость колющему 0% ->
+        25%.
+    - type: Tweak
+      message: >-
+        Арахнид: Сопротивление режущему 0% -> 20%. Уязвимость тепловому 0% ->
+        25%.
+    - type: Tweak
+      message: >-
+        Мотылёк: Сопротивление режущему 0% -> 20%. Уязвимость колющему 10% ->
+        20%.
+    - type: Tweak
+      message: >-
+        Вокс: Сопротивление тепловому 0% -> 25%, едкому 0% -> 40%. Уязвимость
+        режущему и колющему 0% -> 20%.
+    - type: Tweak
+      message: >-
+        Фелинид: Сопротивление тупому 0% -> 25%, режущему 0% -> 20%. Уязвимость
+        колющему 15% -> 25%.
+    - type: Tweak
+      message: 'Человек: Уязвимость всем типам урона 0% -> 5%.'
+    - type: Tweak
+      message: >-
+        Дворф: Сопротивление тупому и режущему 0% -> 20%. Уязвимость тепловому
+        0% -> 25%.
+    - type: Tweak
+      message: Гуманоидный ксеноморф. Уязвимость тупому и режущему 10% -> 20%.
+    - type: Tweak
+      message: 'Вульпканин: Сопротивление режущему 0% -> 20%.'
+    - type: Tweak
+      message: >-
+        Гарпия: Сопротивление электрическому 0% -> 40%, тепловому 0% -> 25%.
+        Уязвимость тупому, режущему и колющему 15% -> 25%.
+    - type: Tweak
+      message: >-
+        Родентия: Сопротивление колющему 0% -> 20%, ядовитому 0% -> 40%.
+        Уязвимость тупому и режущему 15% -> 25%.
+    - type: Tweak
+      message: >-
+        Хитинид: Сопротивление тупому, режущему и колющему 10% -> 20%.
+        Уязвимость холодовому 10% -> 20%, электрическому 15% -> 25%, тепловому
+        0% -> 25%.
+    - type: Tweak
+      message: >-
+        Ферокси: Сопротивление тупому 10% -> 20%, тепловому 5% -> 20%.
+        Уязвимость режущему 10% -> 20%.
+    - type: Tweak
+      message: 'Они: Сопротивление тупому, режущему и колющему 5% -> 20%.'
+    - type: Tweak
+      message: >-
+        Шэдоукин: Сопротивление режущему 0% -> 25%. Уязвимость режущему 25% ->
+        0%.
+    - type: Tweak
+      message: >-
+        Резоми: Сопротивление колющему 0% -> 25%. Уязвимость тупому и режущему
+        15% -> 25%.
+    - type: Tweak
+      message: >-
+        Йови: Сопротивление тупому, режущему и колющему 15% -> 25%; холодовому и
+        кровопотере 5% -> 20%. Уязвимость тепловому 0% -> 30%.
+    - type: Tweak
+      message: 'Таяран: Сопротивление колющему 0% -> 20%.'
+    - type: Tweak
+      message: >-
+        Гидракин: Сопротивление колющему 0% -> 25%. Уязвимость режущему 15% ->
+        25%, тепловому 15% -> 25%.
+  id: 409
+  time: '2026-09-12T18:08:48.0000000+00:00'
+  prNumber: 349
+  url: https://github.com/ArcaneSS14/arcane/pull/349
+- author: Kinar_7
+  changes:
+    - type: Tweak
+      message: >-
+        Все уровни компонентов теперь имеют единную локализацию. 1 - Базовый. 2
+        - Продвинутый. 3 - Супер. 4 - Блюспейс. (Пример: Супер-серво, базовый
+        лазер, продвинутый серво)
+  id: 410
+  time: '2026-09-18T13:45:04.0000000+00:00'
+  prNumber: 375
+  url: https://github.com/ArcaneSS14/arcane/pull/375
+- author: HappyRoach
+  changes:
+    - type: Tweak
+      message: Арканы больше не получают урон по выносливости при низком Фаоли.
+  id: 411
+  time: '2026-09-18T13:45:44.0000000+00:00'
+  prNumber: 379
+  url: https://github.com/ArcaneSS14/arcane/pull/379
+- author: mxgnvrx
+  changes:
+    - type: Add
+      message: >-
+        Панель действий можно перемещать по экрану, а отдельные кнопки хотбара
+        выносить из неё в любое место.
+    - type: Add
+      message: >-
+        В настройках управления добавлены галочка перетаскивания кнопок хотбара
+        и кнопка сброса раскладки.
+    - type: Tweak
+      message: Раскладка панели и кнопок хотбара сохраняется между запусками.
+  id: 412
+  time: '2026-09-29T17:21:02.0000000+00:00'
+  prNumber: 424
+  url: https://github.com/ArcaneSS14/arcane/pull/424
+  media:
+    - >-
+      https://github.com/user-attachments/assets/aa7e6c82-e2e9-4567-ad23-9a9e676314fc
+    - >-
+      https://github.com/user-attachments/assets/02fed3c6-abb4-458f-afb1-a53bb1b1ea91
+- author: ReWAFFlution
+  changes:
+    - type: Add
+      message: Добавлен микшер громкости станционного радио.
+    - type: Add
+      message: >-
+        Станционное радио и Интерком теперь озвучивается ТТСом с характерным
+        эффектом.
+    - type: Tweak
+      message: Запросы по радио частоте теперь озвучиваются и на локальном уровне.
+    - type: Tweak
+      message: Переключение ключей частот доступно только для КПБ, ЦИИ и Боргов.
+  id: 413
+  time: '2026-10-01T14:17:41.0000000+00:00'
+  prNumber: 415
+  url: https://github.com/ArcaneSS14/arcane/pull/415
+  media:
+    - >-
+      https://github.com/user-attachments/assets/b476154a-abde-42a7-9727-9e360aa3486c
+- author: Lonkuk
+  changes:
+    - type: Fix
+      message: Возвращено заикание при кровопотери или ударе током.
+  id: 414
+  time: '2026-10-01T14:18:58.0000000+00:00'
+  prNumber: 421
+  url: https://github.com/ArcaneSS14/arcane/pull/421
+  media:
+    - >-
+      https://github.com/user-attachments/assets/2585c9d1-11f7-4d75-8bf4-edf44dac1fea
+    - >-
+      https://github.com/user-attachments/assets/1184542e-54ac-4351-bfd9-44257fa8c6a0
+- author: ReWAFFlution
+  changes:
+    - type: Tweak
+      message: Сумки не выходят поверх плаща.
+    - type: Fix
+      message: Кастомизация "Лицо" привязана к голове, и теперь удаляется вместе с ней.
+    - type: Fix
+      message: Волосы не закрывают хвосты сзади.
+  id: 415
+  time: '2026-10-06T14:46:11.0000000+00:00'
+  prNumber: 464
+  url: https://github.com/ArcaneSS14/arcane/pull/464
+- author: seemah
+  changes:
+    - type: Tweak
+      message: Звуки зевка и шипения у ксеноморфов поменяны местами.
+    - type: Tweak
+      message: Воксы, йови и ксеноморфы насыщаются мусором.
+  id: 416
+  time: '2026-10-14T23:02:31.0000000+00:00'
+  prNumber: 507
+  url: https://github.com/ArcaneSS14/arcane/pull/507
+- author: HappyRoach
+  changes:
+    - type: Add
+      message: Добавлено два новых трека для бумбоксов за авторством TDshka.
+  id: 417
+  time: '2026-10-17T13:56:29.0000000+00:00'
+  prNumber: 517
+  url: https://github.com/ArcaneSS14/arcane/pull/517
+- author: RabbitBat
+  changes:
+    - type: Fix
+      message: исправлено 10 наложение черт внешности арканы в категорий Грудь
+  id: 418
+  time: '2026-10-18T20:48:30.0000000+00:00'
+  prNumber: 525
+  url: https://github.com/ArcaneSS14/arcane/pull/525
+- author: UmbiMax
+  changes:
+    - type: Fix
+      message: Паблиш & CL
+  id: 419
+  time: '2026-12-14T16:58:33.0000000+00:00'
+  prNumber: 673
+  url: https://github.com/ArcaneSS14/arcane/pull/673
+- author: mxgnvrx
+  changes:
+    - type: Fix
+      message: >-
+        Исправлен приоритет хирургии и разделки при использовании инструментов
+        на пациенте.
+    - type: Fix
+      message: >-
+        Органы и части тела больше не скармливаются пациенту по ошибке при
+        операции.
+  id: 420
+  time: '2026-12-15T03:34:43.0000000+00:00'
+  prNumber: 667
+  url: https://github.com/ArcaneSS14/arcane/pull/667
+- author: Kinar7
+  changes:
+    - type: Add
+      message: Добавлено ядро меха, его можно заказать в карго за 20к.
+    - type: Tweak
+      message: Для сборки Гигакса и Дюранда теперь нужно ядро меха.
+  id: 421
+  time: '2026-12-15T13:26:41.0000000+00:00'
+  prNumber: 676
+  url: https://github.com/ArcaneSS14/arcane/pull/676
+- author: Kinar7
+  changes:
+    - type: Fix
+      message: Автодок может лечить и ставить сращивать нервы/укреплять сосуды.
+    - type: Fix
+      message: Автодок может оперировать КПБ.
+  id: 422
+  time: '2026-12-15T17:40:42.0000000+00:00'
+  prNumber: 665
+  url: https://github.com/ArcaneSS14/arcane/pull/665
+- author: Kinar7
+  changes:
+    - type: Add
+      message: Добавлено веселье. И золотая стиралка для ПНТ за 6 токенов
+  id: 423
+  time: '2026-12-16T03:07:18.0000000+00:00'
+  prNumber: 679
+  url: https://github.com/ArcaneSS14/arcane/pull/679
+- author: UmbiMax
+  changes:
+    - type: Fix
+      message: Использованный автохирург больше нельзя вернуть в аплинк.
+    - type: Fix
+      message: >-
+        Подзарядка батарей и долив растворов больше не позволяют вернуть
+        использованную покупку.
+  id: 424
+  time: '2026-12-16T03:55:41.0000000+00:00'
+  prNumber: 678
+  url: https://github.com/ArcaneSS14/arcane/pull/678
+- author: Kinar7
+  changes:
+    - type: Add
+      message: >-
+        Добавлена Шаурма. Плоское тесто тортильи и 2 жареные котлеты в
+        микроволновке, 10 секунд.
+  id: 425
+  time: '2026-12-18T06:00:44.0000000+00:00'
+  prNumber: 660
+  url: https://github.com/ArcaneSS14/arcane/pull/660
+  media:
+    - >-
+      https://github.com/user-attachments/assets/36329db5-0b48-4370-bad5-4c2b1f72a8b7

@@ -124,6 +124,14 @@ public sealed class PlayTimeTrackingSystem : EntitySystem
     [Dependency] private readonly PlayTimeTrackingManager _tracking = default!;
     [Dependency] private readonly ISharedDiscordRoleManager _discordRoles = default!; // Arcane
 
+    private static readonly HashSet<ProtoId<JobPrototype>> UnAllowedRoles = new()
+    {
+        "MedicalIntern",
+        "SecurityCadet",
+        "TechnicalAssistant",
+        "ResearchAssistant"
+    };
+
     public override void Initialize()
     {
         base.Initialize();
@@ -282,8 +290,11 @@ public sealed class PlayTimeTrackingSystem : EntitySystem
         return _discordRoles.HasAnyRole(player, new HashSet<DiscordRole> { DiscordRole.SponsorTier2, DiscordRole.AdminBenefit });
     }
 
-    private bool HasPlaytimeUnlock(ICommonSession player)
+    private bool HasPlaytimeUnlock(ICommonSession player, ProtoId<JobPrototype>? jobId = null)
     {
+        if (jobId != null && UnAllowedRoles.Contains(jobId.Value))
+            return false;
+
         return _discordRoles.HasRole(player, DiscordRole.UnlockRoles);
     }
     // Arcane-end
@@ -312,7 +323,7 @@ public sealed class PlayTimeTrackingSystem : EntitySystem
             EntityManager,
             _prototypes,
             (HumanoidCharacterProfile?) _preferencesManager.GetPreferences(player.UserId).SelectedCharacter,
-            HasPlaytimeUnlock(player)); // Arcane
+            HasPlaytimeUnlock(player, job.ID)); // Arcane
     }
 
     /// <summary>
@@ -366,14 +377,14 @@ public sealed class PlayTimeTrackingSystem : EntitySystem
         var ignorePlaytimeRequirements = HasPlaytimeUnlock(player); // Arcane
         foreach (var job in _prototypes.EnumeratePrototypes<JobPrototype>())
         {
-            if (JobRequirements.TryRequirementsMet(
+            if (!JobRequirements.TryRequirementsMet(
                     job,
                     playTimes,
                     out _,
                     EntityManager,
                     _prototypes,
                     (HumanoidCharacterProfile?) _preferencesManager.GetPreferences(player.UserId).SelectedCharacter,
-                    ignorePlaytimeRequirements)) // Arcane
+                    HasPlaytimeUnlock(player, job.ID))) // Arcane
                 roles.Add(job.ID);
         }
 
@@ -409,7 +420,7 @@ public sealed class PlayTimeTrackingSystem : EntitySystem
                     EntityManager,
                     _prototypes,
                     (HumanoidCharacterProfile?) _preferencesManager.GetPreferences(userId).SelectedCharacter,
-                    ignorePlaytimeRequirements)) // Arcane
+                    HasPlaytimeUnlock(player, job.ID))) // Arcane
             {
                 continue;
             }

@@ -195,11 +195,11 @@ public sealed partial class AutoSurgeonSystem : EntitySystem
         Dirty(ent);
     }
 
-    private void HandleBodyPart(EntityUid user, EntityUid part, ComponentRegistry? comps)
+    private bool HandleBodyPart(EntityUid user, EntityUid part, ComponentRegistry? comps) // Arcane-Edit: void > bool
     {
         if (!TryComp<BodyPartComponent>(part, out var partComp)
         || comps == null)
-            return;
+            return false; // Arcane-Edit: return > return false
 
         var addedToOnAdd = new ComponentRegistry();
         foreach (var (name, data) in comps)
@@ -218,18 +218,20 @@ public sealed partial class AutoSurgeonSystem : EntitySystem
 
         var addedToUser = AddComponents(user, addedToOnAdd);
         if (addedToUser == null)
-            return;
+            return false; // Arcane-Edit: return > return false
 
         var partEffectComp = EnsureComp<BodyPartEffectComponent>(part);
         foreach (var (name, data) in addedToUser)
             partEffectComp.Active.TryAdd(name, data);
+
+        return addedToOnAdd.Count > 0; // Arcane
     }
 
-    private void HandleOrgan(EntityUid user, EntityUid organ, ComponentRegistry? comps)
+    private bool HandleOrgan(EntityUid user, EntityUid organ, ComponentRegistry? comps) // Arcane-Edit: void > bool
     {
         if (!TryComp<OrganComponent>(organ, out var organComp)
         || comps == null)
-            return;
+            return false; // Arcane-Edit: return > return false
 
         var addedToOnAdd = new ComponentRegistry();
         foreach (var (name, data) in comps)
@@ -248,11 +250,13 @@ public sealed partial class AutoSurgeonSystem : EntitySystem
 
         var addedToUser = AddComponents(user, addedToOnAdd);
         if (addedToUser == null)
-            return;
+            return false; // Arcane-Edit: return > return false
 
         var organEffectComp = EnsureComp<OrganEffectComponent>(organ);
         foreach (var (name, data) in addedToUser)
             organEffectComp.Active.TryAdd(name, data);
+
+        return addedToOnAdd.Count > 0; // Arcane
     }
 
     private void OnExamined(Entity<AutoSurgeonComponent> ent, ref ExaminedEvent args) =>
@@ -302,6 +306,7 @@ public sealed partial class AutoSurgeonSystem : EntitySystem
             return;
         }
 
+        var installed = false; // Arcane
         foreach (var entry in ent.Comp.Entries)
         {
             var isBodyPart = entry.TargetOrgan == null;
@@ -316,8 +321,7 @@ public sealed partial class AutoSurgeonSystem : EntitySystem
                 if (!parent.Valid
                 || !TryComp<BodyPartComponent>(parent, out var parentComp))
                 {
-                    _audio.Stop(ent.Comp.ActiveSound);
-                    return;
+                    break; // Arcane-Edit: return > break, preserving earlier installations
                 }
 
                 var newPart = Spawn(entry.NewPartProto, Transform(args.Target.Value).Coordinates);
@@ -335,10 +339,18 @@ public sealed partial class AutoSurgeonSystem : EntitySystem
                         .FirstOrDefault()
                         .Id;
 
-                    if (oldPart.Valid)
-                        _body.DetachPart(parent, _body.GetSlotFromBodyPart(newPartComp), oldPart);
+                    // Arcane-Edit-Start
+                    var slot = _body.GetSlotFromBodyPart(newPartComp);
+                    var removedOldPart = oldPart.Valid && _body.DetachPart(parent, slot, oldPart);
 
-                    _body.AttachPart(parent, _body.GetSlotFromBodyPart(newPartComp), newPart);
+                    if (!_body.AttachPart(parent, slot, newPart))
+                    {
+                        Del(newPart);
+                        if (removedOldPart)
+                            _body.AttachPart(parent, slot, oldPart);
+                        continue;
+                    }
+                    // Arcane-Edit-End
                 }
                 else
                 {
@@ -368,6 +380,7 @@ public sealed partial class AutoSurgeonSystem : EntitySystem
                     // Arcane-Edit-End
                 }
 
+                installed = true; // Arcane
                 continue;
             }
 
@@ -381,10 +394,7 @@ public sealed partial class AutoSurgeonSystem : EntitySystem
                     .Id;
 
             if (!part.Valid)
-            {
-                _audio.Stop(ent.Comp.ActiveSound);
-                return;
-            }
+                break; // Arcane-Edit: return > break, preserving earlier installations
 
             var addedToPart = AddComponents(part, entry.ComponentsToPart); // if none were actually added the part is probably already upgraded
 
@@ -392,14 +402,16 @@ public sealed partial class AutoSurgeonSystem : EntitySystem
             && !addedToPart.Any())
                 continue;
 
-            if (entry.TargetOrgan == null)
-                HandleBodyPart(args.Target.Value, part, entry.ComponentsToUser);
-            else
-                HandleOrgan(args.Target.Value, part, entry.ComponentsToUser);
+            // Arcane-Edit-Start
+            var appliedEffect = entry.TargetOrgan == null
+                ? HandleBodyPart(args.Target.Value, part, entry.ComponentsToUser)
+                : HandleOrgan(args.Target.Value, part, entry.ComponentsToUser);
+            // Arcane-Edit-End
+            installed |= appliedEffect || addedToPart is { Count: > 0 }; // Arcane
         }
 
         _audio.Stop(ent.Comp.ActiveSound);
-        if (ent.Comp.OneTimeUse)
+        if (ent.Comp.OneTimeUse && installed) // Arcane-Edit: OneTimeUse > OneTimeUse && installed
             ent.Comp.Used = true;
         Dirty(ent);
     }

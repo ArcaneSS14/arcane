@@ -4,66 +4,70 @@ name: Publish
 
 on:
   workflow_dispatch:
-  # schedule:
-  #   - cron: '0 10 * * *'
+  workflow_call:
+    secrets:
+      PUBLISH_TOKEN:
+        required: true
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: publish-arcane
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   build:
     runs-on: [self-hosted, linux, x64, arcane-publish]
     permissions:
-      actions: read
       contents: read
-
     env:
       ROBUST_CDN_URL: http://127.0.0.1:8080/
+      ROBUST_CDN_PUBLIC_URL: https://cdn.arcane-station.ru/
       NO_PROXY: 127.0.0.1,localhost
-
     steps:
-    - name: Fail if we are attempting to run on the master branch
-      if: ${{ github.ref_name == 'master' && github.repository == 'space-wizards/space-station-14'}}
-      run: exit 1
+      - name: Fail if we are attempting to run on the master branch
+        if: ${{ github.ref_name == 'master' && github.repository == 'space-wizards/space-station-14' }}
+        run: exit 1
 
-    - name: Check .NET Installation
-      id: check-dotnet
-      run: |
-        if dotnet --info > /dev/null 2>&1; then
-          echo "skip=true" >> $GITHUB_ENV
-        else
-          echo "skip=false" >> $GITHUB_ENV
-        fi
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-    - uses: actions/checkout@v4.2.2
-      with:
-        submodules: 'recursive'
+      - name: Check .NET SDK
+        id: check-dotnet
+        run: |
+          if dotnet --version > /dev/null 2>&1; then
+            echo "installed=true" >> "$GITHUB_OUTPUT"
+          fi
 
-    - name: Setup .NET Core
-      uses: actions/setup-dotnet@v4.1.0
-      with:
-        dotnet-version: 10.0.x
+      - name: Setup .NET Core
+        if: ${{ steps.check-dotnet.outputs.installed != 'true' }}
+        uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: 10.0.x
 
-    - name: Get Engine Tag
-      run: |
-        cd RobustToolbox
-        git fetch --depth=1
+      - name: Get Engine Tag
+        run: |
+          cd RobustToolbox
+          git fetch --depth=1
 
-    - name: Install dependencies
-      run: dotnet restore
+      - name: Install dependencies
+        run: dotnet restore
 
-    - name: Build Packaging
-      run: dotnet build Content.Packaging --configuration Release --no-restore /m
+      - name: Build Packaging
+        run: dotnet build Content.Packaging --configuration Release --no-restore /m
 
-    - name: Package server
-      run: dotnet run --project Content.Packaging server --platform linux-x64 # only linux, no: --platform win-x64 --platform osx-x64 --platform linux-arm64
+      - name: Package server
+        run: dotnet run --project Content.Packaging server --platform linux-x64
 
-    - name: Package client
-      run: dotnet run --project Content.Packaging client --no-wipe-release
+      - name: Package client
+        run: dotnet run --project Content.Packaging client --no-wipe-release
 
-    - name: Publish version
-      run: Tools/publish_multi_request.py
-      env:
-        PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
-        GITHUB_REPOSITORY: ${{ vars.GITHUB_REPOSITORY }}
+      - name: Check packaged changelog
+        run: python3 -m Tools.changelog.snapshot
+
+      - name: Publish version
+        run: Tools/publish_multi_request.py
+        env:
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}

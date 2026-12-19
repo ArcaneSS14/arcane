@@ -162,19 +162,20 @@ This repository is a large Space Station 14 fork with a clear split between game
 
 - Do not edit `RobustToolbox/` or other engine-side files unless the task explicitly requires it.
 - Prefer fixing gameplay behavior in content code before assuming an engine change is needed.
-- For Orion-only behavior, prefer existing `_Orion` folders when they exist. This repository also contains inherited/vendor-specific trees such as `_Goobstation`, `_EinsteinEngines`, `_Shitmed`, `_DV`, `_NF`, `_Mono`, `_RMC14`, `_White`, and others; extend the tree that already owns the feature instead of assuming all fork code belongs under `_Orion`.
+- For Arcane changes, extend the tree that already owns the feature. Keep existing directory names; do not create or rename a module just to match the fork name.
 - When you must touch an upstream content file, keep the diff narrow and preserve surrounding structure and style.
-- When adding or changing Orion-specific code in an inherited file outside any `_Orion` path, mark it when the surrounding file already uses edit markers or the change would otherwise be hard to distinguish:
-  - Single added or changed line: append `// Orion` as an inline comment.
+- When adding or changing Arcane-specific code in an inherited file outside the feature-owning tree, mark it when the surrounding file already uses edit markers or the change would otherwise be hard to distinguish:
+  - Single added or changed line: append `// Arcane` as an inline comment.
   - Multiple lines: wrap with block markers:
 
 ```csharp
-// Orion-Edit-Start
+// Arcane-Edit-Start
 ...code here...
-// Orion-Edit-End
+// Arcane-Edit-End
 ```
 
-- Keep edit-marker ranges as narrow as practical. For files that do not use `//` comments, use the native comment syntax while preserving `Orion-Edit-Start`, `Orion-Edit-End`, and `Orion`.
+- Preserve historical markers in unchanged code. Use `Arcane` for new edit markers.
+- Keep edit-marker ranges as narrow as practical. For files that do not use `//` comments, use the native comment syntax while preserving `Arcane-Edit-Start`, `Arcane-Edit-End`, and `Arcane`.
 
 ## Assembly Placement
 

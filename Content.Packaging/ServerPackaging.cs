@@ -135,7 +135,7 @@ public static class ServerPackaging
 
     private static async Task PublishClientServer(string runtime, string targetOs, string configuration)
     {
-        await ProcessHelpers.RunCheck(new ProcessStartInfo
+        await ServerEnginePatch.Publish(new ProcessStartInfo // Arcane-Edit: Apply the temporary PVS patch only during server publish
         {
             FileName = "dotnet",
             ArgumentList =

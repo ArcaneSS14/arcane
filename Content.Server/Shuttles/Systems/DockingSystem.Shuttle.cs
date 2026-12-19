@@ -172,6 +172,11 @@ public sealed partial class DockingSystem
 
         var isMap = HasComp<MapComponent>(targetGrid);
 
+        // Arcane-Edit-Start
+        Dictionary<(EntityUid Shuttle, EntityUid Target), (bool Valid, Matrix3x2 Matrix, Box2 Bounds, Angle Angle)>? dockPairs = null;
+        var canMatchMultiple = shuttleDocks.Count > 1 && gridDocks.Count > 1;
+        // Arcane-Edit-End
+
         var grids = new List<Entity<MapGridComponent>>();
         if (shuttleDocks.Count > 0)
         {
@@ -182,19 +187,10 @@ public sealed partial class DockingSystem
 
                 foreach (var (gridDockUid, gridDock) in gridDocks)
                 {
-                    var gridXform = _xformQuery.GetComponent(gridDockUid);
-
-                    if (!CanDock(
-                            shuttleDock, shuttleDockXform,
-                            gridDock, gridXform,
-                            shuttleAABB,
-                            targetGridAngle,
-                            shuttleFixturesComp,
-                            (targetGrid, targetGridGrid),
-                            isMap,
-                            out var matty,
-                            out var dockedAABB,
-                            out var targetAngle))
+                    // Arcane-Edit-Start
+                    var (valid, matty, dockedAABB, targetAngle) = GetDockPair(dockUid, shuttleDock, gridDockUid, gridDock, shuttleDockXform);
+                    if (!valid)
+                    // Arcane-Edit-End
                     {
                         continue;
                     }
@@ -224,6 +220,16 @@ public sealed partial class DockingSystem
                        (dockUid, gridDockUid, shuttleDock, gridDock),
                    };
 
+                    // Arcane-Edit-Start
+                    if (canMatchMultiple && dockPairs == null)
+                    {
+                        dockPairs = new()
+                        {
+                            [(dockUid, gridDockUid)] = (true, matty, dockedAABB, targetAngle),
+                        };
+                    }
+                    // Arcane-Edit-End
+
                     dockedAABB = dockedAABB.Rounded(DockRoundingDigits);
 
                     foreach (var (otherUid, other) in shuttleDocks)
@@ -236,19 +242,11 @@ public sealed partial class DockingSystem
                             if (otherGrid == gridDock)
                                 continue;
 
-                            if (!CanDock(
-                                    other,
-                                    _xformQuery.GetComponent(otherUid),
-                                    otherGrid,
-                                    _xformQuery.GetComponent(otherGridUid),
-                                    shuttleAABB,
-                                    targetGridAngle,
-                                    shuttleFixturesComp,
-                                    (targetGrid, targetGridGrid),
-                                    isMap,
-                                    out _,
-                                    out var otherdockedAABB,
-                                    out var otherTargetAngle))
+                            // Arcane-Edit-Start
+                            var (otherValid, _, otherdockedAABB, otherTargetAngle) =
+                                GetDockPair(otherUid, other, otherGridUid, otherGrid);
+                            if (!otherValid)
+                            // Arcane-Edit-End
                             {
                                 continue;
                             }
@@ -278,6 +276,40 @@ public sealed partial class DockingSystem
         }
 
         return validDockConfigs;
+
+        // Arcane-Edit-Start
+        (bool Valid, Matrix3x2 Matrix, Box2 Bounds, Angle Angle) GetDockPair(
+            EntityUid shuttleDockUid,
+            DockingComponent shuttleDock,
+            EntityUid gridDockUid,
+            DockingComponent gridDock,
+            TransformComponent? shuttleXform = null)
+        {
+            var key = (shuttleDockUid, gridDockUid);
+            if (dockPairs != null && dockPairs.TryGetValue(key, out var cached))
+                return cached;
+
+            var valid = CanDock(
+                shuttleDock,
+                shuttleXform ?? _xformQuery.GetComponent(shuttleDockUid),
+                gridDock,
+                _xformQuery.GetComponent(gridDockUid),
+                shuttleAABB,
+                targetGridAngle,
+                shuttleFixturesComp,
+                (targetGrid, targetGridGrid),
+                isMap,
+                out var matrix,
+                out var bounds,
+                out var angle);
+
+            var result = (valid, matrix, bounds, angle);
+            if (dockPairs != null)
+                dockPairs.Add(key, result);
+
+            return result;
+        }
+        // Arcane-Edit-End
     }
 
     private DockingConfig? GetDockingConfigPrivate(

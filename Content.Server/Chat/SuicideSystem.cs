@@ -120,7 +120,11 @@ public sealed class SuicideSystem : EntitySystem
     /// </summary>
     private void OnEnvironmentalSuicide(Entity<MobStateComponent> victim, ref SuicideEvent args)
     {
-        if (args.Handled || _mobState.IsCritical(victim))
+        if (args.Handled || args.EnvironmentChecked)
+            return;
+
+        args.EnvironmentChecked = true;
+        if (_mobState.IsCritical(victim))
             return;
 
         var suicideByEnvironmentEvent = new SuicideByEnvironmentEvent(victim);
@@ -161,6 +165,13 @@ public sealed class SuicideSystem : EntitySystem
     {
         if (args.Handled
             || HasComp<XenomorphPreventSuicideComponent>(victim)) // Goob station - Xenomorphs
+            return;
+
+        // Component dispatch order must not let fallback damage bypass the held item.
+        if (TryComp<MobStateComponent>(victim, out var mobState))
+            OnEnvironmentalSuicide((victim.Owner, mobState), ref args);
+
+        if (args.Handled)
             return;
 
         var othersMessage = Loc.GetString("suicide-command-default-text-others", ("name", Identity.Entity(victim, EntityManager)));

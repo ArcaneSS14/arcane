@@ -53,6 +53,7 @@ namespace Content.Client.IconSmoothing
         ///     Used by <see cref="IconSmoothSystem"/> to reduce redundant updates.
         /// </summary>
         internal int UpdateGeneration { get; set; }
+        internal int EdgeUpdateGeneration { get; set; } // Arcane
     }
 
     /// <summary>

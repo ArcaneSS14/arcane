@@ -1,5 +1,4 @@
 using Content.Client.Stylesheets;
-using Content.Client.Stylesheets.Stylesheets;
 using Robust.Client.Graphics;
 using Robust.Client.ResourceManagement;
 using Robust.Client.UserInterface;
@@ -9,12 +8,12 @@ using static Content.Client.Stylesheets.StylesheetHelpers;
 namespace Content.Client.Chat.UI;
 
 [CommonSheetlet]
-public sealed class RunechatSheetlet : Sheetlet<NanotrasenStylesheet>
+public sealed class RunechatSheetlet : Sheetlet<PalettedStylesheet>
 {
     public const string FontPath = "/Fonts/Boxfont-round/Boxfont Round.ttf";
     public const string WhisperFontPath = "/Fonts/Boxfont-round/Boxfont Round.ttf";
 
-    public override StyleRule[] GetRules(NanotrasenStylesheet sheet, object config)
+    public override StyleRule[] GetRules(PalettedStylesheet sheet, object config)
     {
         var font = ResCache.GetResource<FontResource>(FontPath);
         var whisperFont = ResCache.GetResource<FontResource>(WhisperFontPath);
