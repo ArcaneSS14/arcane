@@ -1,0 +1,7 @@
+<Project>
+  <ItemGroup Condition="'$(ArcaneServerPatchSources)' != '' And '$(MSBuildProjectName)' == 'Robust.Server'">
+    <_ArcaneServerPatchSource Include="$(ArcaneServerPatchSources)/Robust.Server/**/*.cs" />
+    <Compile Remove="@(_ArcaneServerPatchSource->'%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Compile Include="@(_ArcaneServerPatchSource)" />
+  </ItemGroup>
+</Project>
