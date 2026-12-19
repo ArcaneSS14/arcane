@@ -98,7 +98,6 @@ public abstract partial class SharedOfferItemSystem : EntitySystem
         if (ent.Comp.Target != giver)
             return;
 
-        offerItem.Item = null;
         UnReceive(ent, ent, offerItem);
         Dirty(giver, offerItem);
     }

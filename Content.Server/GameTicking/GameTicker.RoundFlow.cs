@@ -771,15 +771,9 @@ namespace Content.Server.GameTicking
             using var cleanupTimer = RoundTransitionTimeMetric.WithLabels("cleanup").NewTimer(); // Orion
 
             // Move everybody currently in the server to lobby.
-            // Orion-Edit-Start
-            var sessions = _playerManager.Sessions;
-            if (RoundId != 0 && sessions.Length != 0)
-                _db.AddRoundPlayers(RoundId, sessions.Select(player => player.UserId.UserId).ToArray());
-            // Orion-Edit-End
-
-            foreach (var player in sessions) // Orion-Edit
+            foreach (var player in _playerManager.Sessions)
             {
-                PlayerJoinLobby(player, recordRound: false); // Orion-Edit
+                PlayerJoinLobby(player);
             }
 
             // Round restart cleanup event, so entity systems can reset.

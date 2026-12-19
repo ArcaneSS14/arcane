@@ -304,13 +304,10 @@ public abstract partial class SharedFishingSystem : EntitySystem
     /// </summary>
     private void TryStopFishing(Entity<ActiveFishingSpotComponent> spot)
     {
-        if (!FishLureQuery.TryComp(spot.Comp.AttachedFishingLure, out var lureComp))
-            return;
-
-        if (!FishRodQuery.TryComp(lureComp.FishingRod, out var rodComp))
-            return;
-
-        TryStopFishing((lureComp.FishingRod, rodComp));
+        // Orion-Edit-Start
+        if (spot.Comp.AttachedFishingLure is { } lure && FishLureQuery.TryComp(lure, out var lureComp))
+            TryStopFishing((lure, lureComp));
+        // Orion-Edit-End
     }
 
     #endregion

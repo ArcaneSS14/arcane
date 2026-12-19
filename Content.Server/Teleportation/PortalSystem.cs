@@ -38,7 +38,7 @@ public sealed class PortalSystem : SharedPortalSystem
             if (timeout.EnteredPortal != portal)
                 continue;
 
-            // The traveler can still be standing in the exit portal.
+            // Closing the entrance does not release a traveler still on the exit.
             timeout.EnteredPortal = null;
             Dirty(uid, timeout);
         }

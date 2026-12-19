@@ -221,7 +221,6 @@ public sealed partial class DockingSystem
                    };
 
                     // Orion-Edit-Start
-                    // A blocked search never checks secondary pairs, so it does not need a cache.
                     if (canMatchMultiple && dockPairs == null)
                     {
                         dockPairs = new()
