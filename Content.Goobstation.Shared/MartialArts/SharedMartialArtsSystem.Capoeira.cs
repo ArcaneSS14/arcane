@@ -2,9 +2,7 @@
 
 using Content.Goobstation.Common.MartialArts;
 using Content.Goobstation.Shared.Emoting;
-// Arcane-Start
 using Content.Goobstation.Shared.GrabIntent;
-// Arcane-End
 using Content.Goobstation.Shared.MartialArts.Components;
 using Content.Goobstation.Shared.MartialArts.Events;
 using Content.Goobstation.Shared.Weapons.MeleeVulnerability;
