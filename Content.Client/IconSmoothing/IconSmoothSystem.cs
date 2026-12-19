@@ -230,9 +230,11 @@ namespace Content.Client.IconSmoothing
                 || !smooth.Running)
             {
                 if (smooth is { Enabled: true } &&
+                    smooth.EdgeUpdateGeneration != _generation && // Orion
                     TryComp<SmoothEdgeComponent>(uid, out var edge) &&
                     xformQuery.TryGetComponent(uid, out xform))
                 {
+                    smooth.EdgeUpdateGeneration = _generation; // Orion
                     var directions = DirectionFlag.None;
 
                     if (TryComp(xform.GridUid, out MapGridComponent? grid))

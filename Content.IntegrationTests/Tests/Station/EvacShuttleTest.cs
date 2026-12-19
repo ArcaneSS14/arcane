@@ -118,6 +118,11 @@ public sealed class EvacShuttleTest
         await pair.RunSeconds(shuttleSys.DefaultTravelTime);
         Assert.That(shuttleXform.MapUid, Is.EqualTo(centcommMap));
 
+        // Orion-Edit-Start
+        Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.InRound));
+        await pair.RunSeconds(5);
+        // Orion-Edit-End
+
         // Round should be ending now
         Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.PostRound));
 

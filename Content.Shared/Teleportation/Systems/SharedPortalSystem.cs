@@ -129,15 +129,7 @@ public abstract class SharedPortalSystem : EntitySystem
             // pick a target and teleport there
             var target = _random.Pick(link.LinkedEntities);
 
-            if (HasComp<PortalComponent>(target))
-            {
-                // if target is a portal, signal that they shouldn't be immediately teleported back
-                var timeout = EnsureComp<PortalTimeoutComponent>(subject);
-                timeout.EnteredPortal = ent;
-                Dirty(subject, timeout);
-            }
-
-            TeleportEntity(ent, subject, Transform(target).Coordinates, target);
+            TeleportEntity(ent, subject, Transform(target).Coordinates, target, blockReturn: true); // Orion
             return;
         }
 
@@ -204,7 +196,8 @@ public abstract class SharedPortalSystem : EntitySystem
     /// <param name="subject"> The entity getting teleported. </param>
     /// <param name="target"> The location to teleport to. </param>
     /// <param name="targetEntity"> The portal on the other side of the teleport. </param>
-    private void TeleportEntity(Entity<PortalComponent> ent, EntityUid subject, EntityCoordinates target, EntityUid? targetEntity = null, bool playSound = true)
+    /// <param name="blockReturn">Whether a successful portal collision should suppress an immediate return trip.</param>
+    private void TeleportEntity(Entity<PortalComponent> ent, EntityUid subject, EntityCoordinates target, EntityUid? targetEntity = null, bool playSound = true, bool blockReturn = false) // Orion
     {
         var ourCoords = Transform(ent).Coordinates;
         var onSameMap = _transform.GetMapId(ourCoords) == _transform.GetMapId(target);
@@ -242,6 +235,14 @@ public abstract class SharedPortalSystem : EntitySystem
             return;
         // Goobstation end
 
+        // Orion-Edit-Start
+        if (blockReturn && HasComp<PortalComponent>(targetEntity))
+        {
+            var timeout = EnsureComp<PortalTimeoutComponent>(subject);
+            timeout.EnteredPortal = ent;
+            Dirty(subject, timeout);
+        }
+        // Orion-Edit-End
 
         // Some special cased stuff: projectiles should stop ignoring shooter when they enter a portal, to avoid
         // stacking 500 bullets in between 2 portals and instakilling people--you'll just hit yourself instead

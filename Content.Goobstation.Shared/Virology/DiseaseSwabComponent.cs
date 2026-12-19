@@ -2,12 +2,12 @@ using Robust.Shared.GameStates;
 
 namespace Content.Goobstation.Shared.Virology;
 
-[RegisterComponent, NetworkedComponent]
+[RegisterComponent, NetworkedComponent] // Orion-Edit
 public sealed partial class DiseaseSwabComponent : Component
 {
     /// <summary>
     /// EntityUid of the sampled disease.
     /// </summary>
-    [ViewVariables]
+    [ViewVariables] // Orion-Edit
     public EntityUid? DiseaseUid;
 }

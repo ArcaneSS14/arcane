@@ -4,6 +4,7 @@ using Content.Shared.Administration.Logs;
 using Content.Shared.Database;
 using Content.Shared.Ghost;
 using Content.Shared.Mind.Components;
+using Content.Shared.Teleportation.Components; // Orion
 using Content.Shared.Teleportation.Systems;
 using Robust.Shared.Map;
 
@@ -12,6 +13,28 @@ namespace Content.Server.Teleportation;
 public sealed class PortalSystem : SharedPortalSystem
 {
     [Dependency] private readonly ISharedAdminLogManager _adminLogger = default!;
+
+    // Orion-Edit-Start
+    public override void Initialize()
+    {
+        base.Initialize();
+        SubscribeLocalEvent<PortalComponent, ComponentRemove>(OnPortalRemove);
+    }
+
+    private void OnPortalRemove(EntityUid portal, PortalComponent component, ComponentRemove args)
+    {
+        var timeouts = AllEntityQuery<PortalTimeoutComponent>();
+        while (timeouts.MoveNext(out var uid, out var timeout))
+        {
+            if (timeout.EnteredPortal != portal || TerminatingOrDeleted(uid))
+                continue;
+
+            // The traveler can still be standing in the exit portal.
+            timeout.EnteredPortal = null;
+            Dirty(uid, timeout);
+        }
+    }
+    // Orion-Edit-End
 
     // TODO Move to shared
     protected override void LogTeleport(EntityUid portal, EntityUid subject, EntityCoordinates source,

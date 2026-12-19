@@ -203,13 +203,13 @@ namespace Content.Server.GameTicking
             RaiseNetworkEvent(new TickerJoinGameEvent(), session.Channel);
         }
 
-        private void PlayerJoinLobby(ICommonSession session, bool recordRound = true) // Arcane-Edit
+        private void PlayerJoinLobby(ICommonSession session, bool recordRound = true) // Orion-Edit
         {
             _playerGameStatuses[session.UserId] = LobbyEnabled ? PlayerGameStatus.NotReadyToPlay : PlayerGameStatus.ReadyToPlay;
-            // Arcane-Start
+            // Orion-Edit-Start
             if (recordRound && RoundId != 0)
                 _db.AddRoundPlayers(RoundId, session.UserId);
-            // Arcane-End
+            // Orion-Edit-End
 
             var client = session.Channel;
             RaiseNetworkEvent(new TickerJoinLobbyEvent(), client);

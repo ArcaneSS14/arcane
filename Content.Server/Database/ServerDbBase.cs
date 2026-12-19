@@ -1058,14 +1058,14 @@ namespace Content.Server.Database
         {
             await using var db = await GetDb();
 
-            // Arcane-Start
+            // Orion-Edit-Start
             var missing = await db.DbContext.Player
                 .Where(player => playerIds.Contains(player.UserId) && !player.Rounds.Any(round => round.Id == id))
                 .Select(player => player.Id)
                 .ToListAsync();
-            // Arcane-End
+            // Orion-Edit-End
 
-            foreach (var player in missing) // Arcane-Edit
+            foreach (var player in missing) // Orion-Edit
             {
                 await db.DbContext.Database.ExecuteSqlAsync($"""
 INSERT INTO player_round (players_id, rounds_id) VALUES ({player}, {id}) ON CONFLICT DO NOTHING
