@@ -1,0 +1,116 @@
+diff --git a/Robust.Server/GameStates/PvsSystem.Ack.cs b/Robust.Server/GameStates/PvsSystem.Ack.cs
+index 94cebf6c9..e2ae7ddd3 100644
+--- a/Robust.Server/GameStates/PvsSystem.Ack.cs
++++ b/Robust.Server/GameStates/PvsSystem.Ack.cs
+@@ -118,16 +118,19 @@ private void ProcessQueuedAck(PvsSession session)
+         {
+             var (overflowTick, overflowEnts) = session.Overflow.Value;
+             session.Overflow = null;
+-            ackedEnts = overflowEnts;
+-
+-            // Even though the acked tick might be newer, we have no guarantee that the client received the cached tick,
+-            // so discard it unless they happen to be equal.
+-            if (overflowTick != ackedTick)
++            // Arcane-Edit-Start: An obsolete overflow entry must not hide an exact match in sent history
++            if (overflowTick == ackedTick)
++            {
++                ackedEnts = overflowEnts;
++            }
++            else
+             {
+                 _entDataListPool.Return(overflowEnts);
+                 DebugTools.Assert(!session.PreviouslySent.Values.Contains(overflowEnts));
+-                return;
++                if (!session.PreviouslySent.TryGetValue(ackedTick, out ackedEnts))
++                    return;
+             }
++            // Arcane-Edit-End
+         }
+         else if (!session.PreviouslySent.TryGetValue(ackedTick, out ackedEnts))
+             return;
+diff --git a/Robust.Server/GameStates/PvsSystem.Send.cs b/Robust.Server/GameStates/PvsSystem.Send.cs
+index e95ccaa3f..4660af3a6 100644
+--- a/Robust.Server/GameStates/PvsSystem.Send.cs
++++ b/Robust.Server/GameStates/PvsSystem.Send.cs
+@@ -47,6 +47,7 @@ private void SendSessionState(PvsSession data, ZStdCompressionContext ctx, GameT
+             {
+                 StateStream = stateStream,
+                 ForceSendReliably = data.ForceSendReliably,
++                ReliableSize = _reliableSize, // Arcane
+                 CompressionContext = ctx
+             };
+ 
+diff --git a/Robust.Server/GameStates/PvsSystem.cs b/Robust.Server/GameStates/PvsSystem.cs
+index 0d14b45cd..218305c7e 100644
+--- a/Robust.Server/GameStates/PvsSystem.cs
++++ b/Robust.Server/GameStates/PvsSystem.cs
+@@ -54,6 +54,7 @@ internal sealed partial class PvsSystem : EntitySystem
+     /// See <see cref="CVars.NetForceAckThreshold"/>.
+     /// </summary>
+     public int ForceAckThreshold { get; private set; }
++    private int _reliableSize; // Arcane
+ 
+     /// <summary>
+     /// Is view culling enabled, or will we send the whole map?
+@@ -158,6 +159,7 @@ public override void Initialize()
+         Subs.CVar(_configManager, CVars.NetMaxUpdateRange, OnViewsizeChanged, true);
+         Subs.CVar(_configManager, CVars.NetPvsPriorityRange, OnPriorityRangeChanged, true);
+         Subs.CVar(_configManager, CVars.NetForceAckThreshold, OnForceAckChanged, true);
++        Subs.CVar(_configManager, CVars.NetPvsReliableSize, value => _reliableSize = value, true); // Arcane
+         Subs.CVar(_configManager, CVars.NetPvsUnackedEnterBudget, v => _unackedEnterBudget = v, true);
+         Subs.CVar(_configManager, CVars.NetPvsAsync, OnAsyncChanged, true);
+         Subs.CVar(_configManager, CVars.NetPvsCompressLevel, ResetParallelism, true);
+diff --git a/Robust.Shared/CVars.cs b/Robust.Shared/CVars.cs
+index 87fc0ddd7..3c2bcf5d7 100644
+--- a/Robust.Shared/CVars.cs
++++ b/Robust.Shared/CVars.cs
+@@ -307,6 +307,15 @@ protected CVars()
+         public static readonly CVarDef<int> NetForceAckThreshold =
+             CVarDef.Create("net.force_ack_threshold", 60, CVar.ARCHIVE | CVar.SERVERONLY);
+ 
++        // Arcane-Start
++        /// <summary>
++        ///     Send serialized game states larger than this many bytes reliably.
++        ///     Zero or less sends only explicitly forced states reliably.
++        /// </summary>
++        public static readonly CVarDef<int> NetPvsReliableSize =
++            CVarDef.Create("net.pvs_reliable_size", 488, CVar.ARCHIVE | CVar.SERVERONLY);
++        // Arcane-End
++
+         /// <summary>
+         /// This limits the number of new entities that can be sent to a client in a single game state. This exists to
+         /// avoid stuttering on the client when it has to spawn a bunch of entities in a single tick. If ever entity
+diff --git a/Robust.Shared/Network/Messages/MsgState.cs b/Robust.Shared/Network/Messages/MsgState.cs
+index e32450c44..ad7fdde3a 100644
+--- a/Robust.Shared/Network/Messages/MsgState.cs
++++ b/Robust.Shared/Network/Messages/MsgState.cs
+@@ -29,6 +29,7 @@ public sealed class MsgState : NetMessage
+         internal bool HasWritten;
+ 
+         internal bool ForceSendReliably;
++        internal int ReliableSize; // Arcane
+ 
+         public override int EstimateBufferSize()
+         {
+@@ -132,16 +133,14 @@ public override void WriteToBuffer(NetOutgoingMessage buffer, IRobustSerializer
+         }
+ 
+         /// <summary>
+-        ///     Whether this state is sent reliably. Only forced states are: full state requests, and states for a client
+-        ///     that has not acked for <see cref="CVars.NetForceAckThreshold"/> ticks.
++        /// <!-- Arcane-Edit-Start: Restore size-based reliable delivery -->
++        ///     Forced states are always reliable. Also send snapshots reliably when their serialized size
++        ///     exceeds <see cref="ReliableSize"/>; smaller deltas may still skip a lost packet.
+         /// </summary>
+-        /// <remarks>
+-        ///     Every other state is sent unreliably. The issue is if we drop a fragment for a state then we can choke waiting for the next reliable one.
+-        ///     Instead just keep sending the deltas from the last ack and one of them is likely to get through successfully before recovering the dropped packet.
+-        /// </remarks>
++        /// <!-- Arcane-Edit-End -->
+         public bool ShouldSendReliably()
+         {
+-            return ForceSendReliably;
++            return ForceSendReliably || (HasWritten && ReliableSize > 0 && MsgSize > ReliableSize); // Arcane-Edit: Restore size-based reliable delivery
+         }
+ 
+         public override NetDeliveryMethod DeliveryMethod => ShouldSendReliably()
