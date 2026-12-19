@@ -1,6 +1,5 @@
 ﻿using Content.Shared._Arcane.OfferItem;
 using Content.Shared.Alert;
-using Content.Shared.Hands;
 using Content.Shared.Hands.Components;
 using Content.Shared.Hands.EntitySystems;
 
@@ -18,19 +17,12 @@ public sealed class OfferItemSystem : SharedOfferItemSystem
     {
         base.Initialize();
         SubscribeLocalEvent<OfferItemComponent, EntityTerminatingEvent>(OnTerminating);
-        SubscribeLocalEvent<OfferItemComponent, DidUnequipHandEvent>(OnUnequipped);
     }
 
     private void OnTerminating(Entity<OfferItemComponent> ent, ref EntityTerminatingEvent args)
     {
         if (ent.Comp.Target != null)
             UnOffer(ent, ent.Comp);
-    }
-
-    private void OnUnequipped(EntityUid uid, OfferItemComponent component, DidUnequipHandEvent args)
-    {
-        if (component.Item == args.Unequipped)
-            UnOffer(uid, component);
     }
 
     public override void Update(float frameTime)

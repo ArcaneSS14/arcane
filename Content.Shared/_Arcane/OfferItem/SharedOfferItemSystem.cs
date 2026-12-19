@@ -1,5 +1,6 @@
 using Content.Shared._CorvaxNext.Alert.Click;
 using Content.Shared.Alert;
+using Content.Shared.Hands;
 using Content.Shared.Hands.Components;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.IdentityManagement;
@@ -22,10 +23,17 @@ public abstract partial class SharedOfferItemSystem : EntitySystem
     {
         SubscribeLocalEvent<OfferItemComponent, InteractUsingEvent>(SetInReceiveMode);
         SubscribeLocalEvent<OfferItemComponent, MoveEvent>(OnMove);
+        SubscribeLocalEvent<OfferItemComponent, DidUnequipHandEvent>(OnUnequipped);
 
         InitializeInteractions();
 
         SubscribeLocalEvent<OfferItemComponent, AcceptOfferAlertEvent>(OnClickAlertEvent);
+    }
+
+    private void OnUnequipped(EntityUid uid, OfferItemComponent component, DidUnequipHandEvent args)
+    {
+        if (!_timing.ApplyingState && component.Item == args.Unequipped)
+            UnOffer(uid, component);
     }
 
     private void OnClickAlertEvent(Entity<OfferItemComponent> ent, ref AcceptOfferAlertEvent ev)
@@ -62,8 +70,15 @@ public abstract partial class SharedOfferItemSystem : EntitySystem
 
         if (offerItem.Item is { } item)
         {
-            if (!_hands.TryPickup(ent, item, handsComp: hands))
+            // The hand removal fires synchronously during pickup; completing this offer is not a cancellation.
+            offerItem.Item = null;
+            if (!_hands.TryPickup(ent, item, handsComp: hands) || !_hands.IsHolding((ent.Owner, hands), item))
             {
+                if (_hands.GetHeldItem(giver, offerItem.Hand) == item)
+                    offerItem.Item = item;
+                else
+                    UnOffer(giver, offerItem);
+
                 _popup.PopupClient(Loc.GetString("offer-item-full-hand"), ent, ent);
                 return;
             }
