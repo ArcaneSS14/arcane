@@ -1,5 +1,6 @@
 ﻿using Content.Shared._Arcane.OfferItem;
 using Content.Shared.Alert;
+using Content.Shared.Hands;
 using Content.Shared.Hands.Components;
 using Content.Shared.Hands.EntitySystems;
 
@@ -13,6 +14,25 @@ public sealed class OfferItemSystem : SharedOfferItemSystem
     private float _offerAcc = 0;
     private const float OfferAccMax = 3f;
 
+    public override void Initialize()
+    {
+        base.Initialize();
+        SubscribeLocalEvent<OfferItemComponent, EntityTerminatingEvent>(OnTerminating);
+        SubscribeLocalEvent<OfferItemComponent, DidUnequipHandEvent>(OnUnequipped);
+    }
+
+    private void OnTerminating(Entity<OfferItemComponent> ent, ref EntityTerminatingEvent args)
+    {
+        if (ent.Comp.Target != null)
+            UnOffer(ent, ent.Comp);
+    }
+
+    private void OnUnequipped(EntityUid uid, OfferItemComponent component, DidUnequipHandEvent args)
+    {
+        if (component.Item == args.Unequipped)
+            UnOffer(uid, component);
+    }
+
     public override void Update(float frameTime)
     {
         _offerAcc += frameTime;
@@ -25,22 +45,8 @@ public sealed class OfferItemSystem : SharedOfferItemSystem
         var query = EntityQueryEnumerator<OfferItemComponent, HandsComponent>();
         while (query.MoveNext(out var uid, out var offerItem, out var hands))
         {
-            if (_hands.GetActiveHand(uid) == null)
+            if (_hands.GetActiveHand((uid, hands)) == null)
                 continue;
-
-            // TODO implement a normal fix. More info on this:
-            // https://github.com/space-syndicate/space-station-14-next/blob/27f6125c828b5ad051f67a5f557bf67bd1d3c2be/Content.Server/_CorvaxNext/OfferItem/OfferItemSystem.cs#L31
-            if (offerItem.Hand is not null && hands.Hands[offerItem.Hand] == null)
-            {
-                if (offerItem.Target is not null)
-                {
-                    UnReceive(offerItem.Target.Value, offerItem: offerItem);
-                    offerItem.IsInOfferMode = false;
-                    Dirty(uid, offerItem);
-                }
-                else
-                    UnOffer(uid, offerItem);
-            }
 
             if (!offerItem.IsInReceiveMode)
             {

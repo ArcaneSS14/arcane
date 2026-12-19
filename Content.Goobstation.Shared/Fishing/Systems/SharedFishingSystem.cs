@@ -222,10 +222,8 @@ public abstract partial class SharedFishingSystem : EntitySystem
         var nullOrDeleted =
             fishingRod.Comp.FishingLure == null || TerminatingOrDeleted(fishingRod.Comp.FishingLure.Value);
 
-        if (!nullOrDeleted && FishLureQuery.TryComp(fishingRod.Comp.FishingLure, out var lureComp) &&
-            !TerminatingOrDeleted(lureComp.AttachedEntity) &&
-            ActiveFishSpotQuery.TryComp(lureComp.AttachedEntity, out var activeSpotComp))
-            RemCompDeferred(lureComp.AttachedEntity.Value, activeSpotComp);
+        if (fishingRod.Comp.FishingLure is { } lure && FishLureQuery.TryComp(lure, out var lureComp))
+            ReleaseFishingSpot((lure, lureComp));
 
         if (!nullOrDeleted && Net.IsServer)
             QueueDel(fishingRod.Comp.FishingLure);
@@ -237,7 +235,19 @@ public abstract partial class SharedFishingSystem : EntitySystem
             ToggleFishingActions(fishingRod, fisher.Value, false);
         }
 
-        fishingRod.Comp.FishingLure = null;
+        if (fishingRod.Comp.FishingLure != null)
+        {
+            fishingRod.Comp.FishingLure = null;
+            if (!TerminatingOrDeleted(fishingRod.Owner))
+                Dirty(fishingRod);
+        }
+    }
+
+    private void ReleaseFishingSpot(Entity<FishingLureComponent> lure)
+    {
+        if (lure.Comp.AttachedEntity is { } spot && !TerminatingOrDeleted(spot) &&
+            ActiveFishSpotQuery.TryComp(spot, out var active) && active.AttachedFishingLure == lure.Owner)
+            RemCompDeferred(spot, active);
     }
 
     #region Terminating Events
@@ -275,10 +285,10 @@ public abstract partial class SharedFishingSystem : EntitySystem
     /// </summary>
     private void TryStopFishing(Entity<FishingLureComponent> lure)
     {
-        if (!FishRodQuery.TryComp(lure.Comp.FishingRod, out var rodComp))
-            return;
-
-        TryStopFishing((lure.Comp.FishingRod, rodComp));
+        if (FishRodQuery.TryComp(lure.Comp.FishingRod, out var rodComp) && rodComp.FishingLure == lure.Owner)
+            TryStopFishing((lure.Comp.FishingRod, rodComp));
+        else
+            ReleaseFishingSpot(lure);
     }
 
     /// <summary>

@@ -8,6 +8,7 @@ using Content.Server.Maps;
 using Content.Shared.CCVar;
 using Content.Shared.Maps;
 using JetBrains.Annotations;
+using Prometheus; // Orion
 using Robust.Shared.Player;
 
 namespace Content.Server.GameTicking;
@@ -246,6 +247,7 @@ public sealed partial class GameTicker
 
     private void IncrementRoundNumber()
     {
+        using var roundRecordTimer = RoundTransitionTimeMetric.WithLabels("round_record").NewTimer(); // Orion
         var playerIds = _playerGameStatuses.Keys.Select(player => player.UserId).ToArray();
         var serverName = _cfg.GetCVar(CCVars.AdminLogsServerName);
 

@@ -52,6 +52,17 @@ namespace Content.Server.GameTicking
             "ss14_round_length",
             "Round length in seconds.");
 
+        // Orion-Edit-Start
+        private static readonly Histogram RoundTransitionTimeMetric = Metrics.CreateHistogram(
+            "ss14_round_transition_duration_seconds",
+            "Wall time spent in synchronous phases of the round transition.",
+            new HistogramConfiguration
+            {
+                LabelNames = new[] { "phase" },
+                Buckets = Histogram.ExponentialBuckets(0.005, 2, 15)
+            });
+        // Orion-Edit-End
+
 #if EXCEPTION_TOLERANCE
         [ViewVariables]
         private int _roundStartFailCount = 0;
@@ -104,6 +115,7 @@ namespace Content.Server.GameTicking
             if (_map.MapExists(DefaultMap))
                 return;
 
+            using var mapLoadTimer = RoundTransitionTimeMetric.WithLabels("map_load").NewTimer(); // Orion
             AddGamePresetRules();
 
             var maps = new List<GameMapPrototype>();
@@ -437,9 +449,11 @@ namespace Content.Server.GameTicking
             }
 
             // MapInitialize *before* spawning players, our codebase is too shit to do it afterwards...
-            _map.InitializeMap(DefaultMap);
+            using (RoundTransitionTimeMetric.WithLabels("map_initialize").NewTimer()) // Orion
+                _map.InitializeMap(DefaultMap);
 
-            SpawnPlayers(readyPlayers, readyPlayerProfiles, force);
+            using (RoundTransitionTimeMetric.WithLabels("player_spawn").NewTimer()) // Orion
+                SpawnPlayers(readyPlayers, readyPlayerProfiles, force);
 
             _roundStartDateTime = DateTime.UtcNow;
             RunLevel = GameRunLevel.InRound;
@@ -519,6 +533,8 @@ namespace Content.Server.GameTicking
 
         public void ShowRoundEndScoreboard(string text = "")
         {
+            using var scoreboardTimer = RoundTransitionTimeMetric.WithLabels("scoreboard").NewTimer(); // Orion
+
             // Log end of round
             _adminLogger.Add(LogType.EmergencyShuttle, LogImpact.High, $"Round ended, showing summary");
 
@@ -752,10 +768,18 @@ namespace Content.Server.GameTicking
         /// </summary>
         private void ResettingCleanup()
         {
+            using var cleanupTimer = RoundTransitionTimeMetric.WithLabels("cleanup").NewTimer(); // Orion
+
             // Move everybody currently in the server to lobby.
-            foreach (var player in _playerManager.Sessions)
+            // Arcane-Start
+            var sessions = _playerManager.Sessions;
+            if (RoundId != 0 && sessions.Length != 0)
+                _db.AddRoundPlayers(RoundId, sessions.Select(player => player.UserId.UserId).ToArray());
+            // Arcane-End
+
+            foreach (var player in sessions) // Arcane-Edit
             {
-                PlayerJoinLobby(player);
+                PlayerJoinLobby(player, recordRound: false); // Arcane-Edit
             }
 
             // Round restart cleanup event, so entity systems can reset.

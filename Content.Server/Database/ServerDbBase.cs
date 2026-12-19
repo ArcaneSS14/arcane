@@ -1058,19 +1058,19 @@ namespace Content.Server.Database
         {
             await using var db = await GetDb();
 
-            // ReSharper disable once SuggestVarOrType_Elsewhere
-            Dictionary<Guid, int> players = await db.DbContext.Player
-                .Where(player => playerIds.Contains(player.UserId))
-                .ToDictionaryAsync(player => player.UserId, player => player.Id);
+            // Arcane-Start
+            var missing = await db.DbContext.Player
+                .Where(player => playerIds.Contains(player.UserId) && !player.Rounds.Any(round => round.Id == id))
+                .Select(player => player.Id)
+                .ToListAsync();
+            // Arcane-End
 
-            foreach (var player in playerIds)
+            foreach (var player in missing) // Arcane-Edit
             {
                 await db.DbContext.Database.ExecuteSqlAsync($"""
-INSERT INTO player_round (players_id, rounds_id) VALUES ({players[player]}, {id}) ON CONFLICT DO NOTHING
+INSERT INTO player_round (players_id, rounds_id) VALUES ({player}, {id}) ON CONFLICT DO NOTHING
 """);
             }
-
-            await db.DbContext.SaveChangesAsync();
         }
 
         [return: NotNullIfNotNull(nameof(round))]
