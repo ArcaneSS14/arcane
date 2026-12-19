@@ -104,9 +104,9 @@ public abstract partial class SharedMartialArtsSystem
         if (melee.NextAttack <= limit)
             return;
 
-        if (TryComp(uid, out GrabIntentComponent? grab) && grab.NextGrabAttempt < melee.NextAttack)
+        if (TryComp(uid, out GrabIntentComponent? grab) && grab.NextGrabAttempt < limit)
         {
-            grab.NextGrabAttempt = melee.NextAttack;
+            grab.NextGrabAttempt = limit;
             Dirty(uid, grab);
         }
 
