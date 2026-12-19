@@ -4,7 +4,7 @@ using Content.Shared.Administration.Logs;
 using Content.Shared.Database;
 using Content.Shared.Ghost;
 using Content.Shared.Mind.Components;
-using Content.Shared.Teleportation.Components; // Orion
+using Content.Shared.Teleportation.Components; // Arcane
 using Content.Shared.Teleportation.Systems;
 using Robust.Shared.Map;
 
@@ -14,7 +14,7 @@ public sealed class PortalSystem : SharedPortalSystem
 {
     [Dependency] private readonly ISharedAdminLogManager _adminLogger = default!;
 
-    // Orion-Edit-Start
+    // Arcane-Edit-Start
     public override void Initialize()
     {
         base.Initialize();
@@ -43,7 +43,7 @@ public sealed class PortalSystem : SharedPortalSystem
             Dirty(uid, timeout);
         }
     }
-    // Orion-Edit-End
+    // Arcane-Edit-End
 
     // TODO Move to shared
     protected override void LogTeleport(EntityUid portal, EntityUid subject, EntityCoordinates source,

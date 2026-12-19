@@ -36,7 +36,7 @@ public sealed class ChargeHolosignSystem : EntitySystem
         SubscribeLocalEvent<ChargeHolosignProjectorComponent, MapInitEvent>(OnMapInit);
         SubscribeLocalEvent<ChargeHolosignProjectorComponent, BeforeRangedInteractEvent>(OnBeforeInteract);
         SubscribeLocalEvent<ChargeHolosignProjectorComponent, UseInHandEvent>(OnUseInHand);
-        SubscribeLocalEvent<ChargeHolosignOwnedSignComponent, EntityTerminatingEvent>(OnOwnedSignTerminating); // Orion
+        SubscribeLocalEvent<ChargeHolosignOwnedSignComponent, EntityTerminatingEvent>(OnOwnedSignTerminating); // Arcane
     }
 
     private void OnInit(Entity<ChargeHolosignProjectorComponent> ent, ref ComponentInit args)
@@ -63,7 +63,7 @@ public sealed class ChargeHolosignSystem : EntitySystem
                 return;
             }
 
-            AddOwnedSign(ent, signUid.Value); // Orion
+            AddOwnedSign(ent, signUid.Value); // Arcane
         }
 
         Dirty(ent);
@@ -137,13 +137,13 @@ public sealed class ChargeHolosignSystem : EntitySystem
             }
 
             _charges.AddCharges((ent, charges), 1);
-            AddOwnedSign(ent, signUid.Value); // Orion
+            AddOwnedSign(ent, signUid.Value); // Arcane
         }
 
         Dirty(ent);
     }
 
-    // Orion-Edit-Start
+    // Arcane-Edit-Start
     private void AddOwnedSign(Entity<ChargeHolosignProjectorComponent> projector, EntityUid sign)
     {
         if (TerminatingOrDeleted(sign))
@@ -163,7 +163,7 @@ public sealed class ChargeHolosignSystem : EntitySystem
         if (component.Signs.Remove(ent.Owner))
             Dirty(projector, component);
     }
-    // Orion-Edit-End
+    // Arcane-Edit-End
 
     public bool TryPlaceSign(Entity<ChargeHolosignProjectorComponent?, LimitedChargesComponent?> ent, EntityCoordinates coords, EntityUid user)
     {

@@ -217,10 +217,10 @@ public sealed partial class EmergencyShuttleSystem
             ShuttlesLeft = true;
             _chatSystem.DispatchGlobalAnnouncement(Loc.GetString("emergency-shuttle-left", ("transitTime", $"{TransitTime:0}")));
 
-            // Orion-Edit-Start
+            // Arcane-Edit-Start
             if (_roundEndCancelToken is { } endToken)
                 Timer.Spawn(TimeSpan.FromSeconds(TransitTime) + _bufferTime, () => _roundEnd.EndRound(), endToken.Token);
-            // Orion-Edit-End
+            // Arcane-Edit-End
         }
 
         // All the others.

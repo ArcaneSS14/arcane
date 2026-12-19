@@ -222,10 +222,10 @@ public abstract partial class SharedFishingSystem : EntitySystem
         var nullOrDeleted =
             fishingRod.Comp.FishingLure == null || TerminatingOrDeleted(fishingRod.Comp.FishingLure.Value);
 
-        // Orion-Edit-Start
+        // Arcane-Edit-Start
         if (fishingRod.Comp.FishingLure is { } lure && FishLureQuery.TryComp(lure, out var lureComp))
             ReleaseFishingSpot((lure, lureComp));
-        // Orion-Edit-End
+        // Arcane-Edit-End
 
         if (!nullOrDeleted && Net.IsServer)
             QueueDel(fishingRod.Comp.FishingLure);
@@ -237,24 +237,24 @@ public abstract partial class SharedFishingSystem : EntitySystem
             ToggleFishingActions(fishingRod, fisher.Value, false);
         }
 
-        // Orion-Edit-Start
+        // Arcane-Edit-Start
         if (fishingRod.Comp.FishingLure != null)
         {
             fishingRod.Comp.FishingLure = null;
             if (!TerminatingOrDeleted(fishingRod.Owner))
                 Dirty(fishingRod);
         }
-        // Orion-Edit-End
+        // Arcane-Edit-End
     }
 
-    // Orion-Edit-Start
+    // Arcane-Edit-Start
     private void ReleaseFishingSpot(Entity<FishingLureComponent> lure)
     {
         if (lure.Comp.AttachedEntity is { } spot && !TerminatingOrDeleted(spot) &&
             ActiveFishSpotQuery.TryComp(spot, out var active) && active.AttachedFishingLure == lure.Owner)
             RemCompDeferred(spot, active);
     }
-    // Orion-Edit-End
+    // Arcane-Edit-End
 
     #region Terminating Events
 
@@ -291,12 +291,12 @@ public abstract partial class SharedFishingSystem : EntitySystem
     /// </summary>
     private void TryStopFishing(Entity<FishingLureComponent> lure)
     {
-        // Orion-Edit-Start
+        // Arcane-Edit-Start
         if (FishRodQuery.TryComp(lure.Comp.FishingRod, out var rodComp) && rodComp.FishingLure == lure.Owner)
             TryStopFishing((lure.Comp.FishingRod, rodComp));
         else
             ReleaseFishingSpot(lure);
-        // Orion-Edit-End
+        // Arcane-Edit-End
     }
 
     /// <summary>
@@ -304,10 +304,10 @@ public abstract partial class SharedFishingSystem : EntitySystem
     /// </summary>
     private void TryStopFishing(Entity<ActiveFishingSpotComponent> spot)
     {
-        // Orion-Edit-Start
+        // Arcane-Edit-Start
         if (spot.Comp.AttachedFishingLure is { } lure && FishLureQuery.TryComp(lure, out var lureComp))
             TryStopFishing((lure, lureComp));
-        // Orion-Edit-End
+        // Arcane-Edit-End
     }
 
     #endregion

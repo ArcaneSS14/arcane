@@ -129,7 +129,7 @@ public abstract class SharedPortalSystem : EntitySystem
             // pick a target and teleport there
             var target = _random.Pick(link.LinkedEntities);
 
-            TeleportEntity(ent, subject, Transform(target).Coordinates, target, blockReturn: true); // Orion
+            TeleportEntity(ent, subject, Transform(target).Coordinates, target, blockReturn: true); // Arcane
             return;
         }
 
@@ -197,7 +197,7 @@ public abstract class SharedPortalSystem : EntitySystem
     /// <param name="target"> The location to teleport to. </param>
     /// <param name="targetEntity"> The portal on the other side of the teleport. </param>
     /// <param name="blockReturn">Whether a successful portal collision should suppress an immediate return trip.</param>
-    private void TeleportEntity(Entity<PortalComponent> ent, EntityUid subject, EntityCoordinates target, EntityUid? targetEntity = null, bool playSound = true, bool blockReturn = false) // Orion
+    private void TeleportEntity(Entity<PortalComponent> ent, EntityUid subject, EntityCoordinates target, EntityUid? targetEntity = null, bool playSound = true, bool blockReturn = false) // Arcane
     {
         var ourCoords = Transform(ent).Coordinates;
         var onSameMap = _transform.GetMapId(ourCoords) == _transform.GetMapId(target);
@@ -235,7 +235,7 @@ public abstract class SharedPortalSystem : EntitySystem
             return;
         // Goobstation end
 
-        // Orion-Edit-Start
+        // Arcane-Edit-Start
         if (blockReturn && HasComp<PortalComponent>(targetEntity))
         {
             var timeout = EnsureComp<PortalTimeoutComponent>(subject);
@@ -243,7 +243,7 @@ public abstract class SharedPortalSystem : EntitySystem
             timeout.ExitPortal = targetEntity;
             Dirty(subject, timeout);
         }
-        // Orion-Edit-End
+        // Arcane-Edit-End
 
         // Some special cased stuff: projectiles should stop ignoring shooter when they enter a portal, to avoid
         // stacking 500 bullets in between 2 portals and instakilling people--you'll just hit yourself instead

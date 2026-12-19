@@ -206,7 +206,7 @@ namespace Content.Server.GameTicking
         private void PlayerJoinLobby(ICommonSession session)
         {
             _playerGameStatuses[session.UserId] = LobbyEnabled ? PlayerGameStatus.NotReadyToPlay : PlayerGameStatus.ReadyToPlay;
-            if (RoundId != 0) // Orion
+            if (RoundId != 0) // Arcane
                 _db.AddRoundPlayers(RoundId, session.UserId);
 
             var client = session.Channel;

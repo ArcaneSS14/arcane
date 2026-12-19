@@ -172,10 +172,10 @@ public sealed partial class DockingSystem
 
         var isMap = HasComp<MapComponent>(targetGrid);
 
-        // Orion-Edit-Start
+        // Arcane-Edit-Start
         Dictionary<(EntityUid Shuttle, EntityUid Target), (bool Valid, Matrix3x2 Matrix, Box2 Bounds, Angle Angle)>? dockPairs = null;
         var canMatchMultiple = shuttleDocks.Count > 1 && gridDocks.Count > 1;
-        // Orion-Edit-End
+        // Arcane-Edit-End
 
         var grids = new List<Entity<MapGridComponent>>();
         if (shuttleDocks.Count > 0)
@@ -187,10 +187,10 @@ public sealed partial class DockingSystem
 
                 foreach (var (gridDockUid, gridDock) in gridDocks)
                 {
-                    // Orion-Edit-Start
+                    // Arcane-Edit-Start
                     var (valid, matty, dockedAABB, targetAngle) = GetDockPair(dockUid, shuttleDock, gridDockUid, gridDock, shuttleDockXform);
                     if (!valid)
-                    // Orion-Edit-End
+                    // Arcane-Edit-End
                     {
                         continue;
                     }
@@ -220,7 +220,7 @@ public sealed partial class DockingSystem
                        (dockUid, gridDockUid, shuttleDock, gridDock),
                    };
 
-                    // Orion-Edit-Start
+                    // Arcane-Edit-Start
                     if (canMatchMultiple && dockPairs == null)
                     {
                         dockPairs = new()
@@ -228,7 +228,7 @@ public sealed partial class DockingSystem
                             [(dockUid, gridDockUid)] = (true, matty, dockedAABB, targetAngle),
                         };
                     }
-                    // Orion-Edit-End
+                    // Arcane-Edit-End
 
                     dockedAABB = dockedAABB.Rounded(DockRoundingDigits);
 
@@ -242,11 +242,11 @@ public sealed partial class DockingSystem
                             if (otherGrid == gridDock)
                                 continue;
 
-                            // Orion-Edit-Start
+                            // Arcane-Edit-Start
                             var (otherValid, _, otherdockedAABB, otherTargetAngle) =
                                 GetDockPair(otherUid, other, otherGridUid, otherGrid);
                             if (!otherValid)
-                            // Orion-Edit-End
+                            // Arcane-Edit-End
                             {
                                 continue;
                             }
@@ -277,7 +277,7 @@ public sealed partial class DockingSystem
 
         return validDockConfigs;
 
-        // Orion-Edit-Start
+        // Arcane-Edit-Start
         (bool Valid, Matrix3x2 Matrix, Box2 Bounds, Angle Angle) GetDockPair(
             EntityUid shuttleDockUid,
             DockingComponent shuttleDock,
@@ -309,7 +309,7 @@ public sealed partial class DockingSystem
 
             return result;
         }
-        // Orion-Edit-End
+        // Arcane-Edit-End
     }
 
     private DockingConfig? GetDockingConfigPrivate(

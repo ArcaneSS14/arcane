@@ -74,6 +74,6 @@ public sealed partial class DiseaseSwabSystem : EntitySystem
 
         // delete the old disease
         QueueDel(ent.Comp.DiseaseUid);
-        ent.Comp.DiseaseUid = diseaseUid is { } source ? _disease.TryClone(source) : null; // Orion-Edit
+        ent.Comp.DiseaseUid = diseaseUid is { } source ? _disease.TryClone(source) : null; // Arcane-Edit
     }
 }
