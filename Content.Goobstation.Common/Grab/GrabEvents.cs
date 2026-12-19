@@ -11,6 +11,20 @@ public record struct GrabAttemptEvent(
     public bool Grabbed = false;
 }
 
+// Arcane-Start
+/// <summary>
+/// Raised on the puller before a new pull connection is created, allowing grab systems to reject
+/// the pull while a grab cooldown is still active.
+/// </summary>
+[ByRefEvent]
+public record struct GrabStartAttemptEvent(
+    EntityUid Puller,
+    bool Force = false)
+{
+    public bool Cancelled;
+}
+// Arcane-End
+
 [ByRefEvent]
 public record struct GrabAttemptReleaseEvent(
     EntityUid? user,

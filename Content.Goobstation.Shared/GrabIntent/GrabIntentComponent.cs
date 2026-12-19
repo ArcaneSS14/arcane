@@ -2,13 +2,14 @@ using Content.Goobstation.Common.Grab;
 using Content.Goobstation.Maths.FixedPoint;
 using Robust.Shared.Audio;
 using Robust.Shared.GameStates;
+using Robust.Shared.Serialization.TypeSerializers.Implementations.Custom;
 
 namespace Content.Goobstation.Shared.GrabIntent;
 
 /// <summary>
 /// Stores grab-specific state for entities that can pull and escalate grabs.
 /// </summary>
-[RegisterComponent, NetworkedComponent, AutoGenerateComponentState(true)]
+[RegisterComponent, NetworkedComponent, AutoGenerateComponentState(true), AutoGenerateComponentPause] // Arcane-Edit
 public sealed partial class GrabIntentComponent : Component
 {
     [DataField]
@@ -45,7 +46,7 @@ public sealed partial class GrabIntentComponent : Component
     public TimeSpan StageChangeCooldown = TimeSpan.FromSeconds(1f);
 
     // Arcane-Start
-    [AutoNetworkedField]
+    [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoNetworkedField, AutoPausedField]
     public TimeSpan NextGrabAttempt;
     // Arcane-End
 

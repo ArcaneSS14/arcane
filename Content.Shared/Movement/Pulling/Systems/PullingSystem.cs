@@ -535,6 +535,13 @@ public sealed class PullingSystem : EntitySystem
                    && _timing.CurTime < meleeWeaponComponent.NextAttack)
             return false;
 
+        // Arcane-Start
+        var grabStartAttempt = new GrabStartAttemptEvent(pullerUid, force);
+        RaiseLocalEvent(pullerUid, ref grabStartAttempt);
+        if (grabStartAttempt.Cancelled)
+            return false;
+        // Arcane-End
+
         // Ensure that the puller is not currently pulling anything.
         if (TryComp<PullableComponent>(pullerComp.Pulling, out var oldPullable)
             && !TryStopPull(pullerComp.Pulling.Value, oldPullable, pullerUid, true)) // Goobstation
