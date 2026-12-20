@@ -12,3 +12,7 @@ ghost-role-information-arcane-guard-shepherd-description = Охранная ов
 ent-ActionGuardShepherdGrab = Крепкий захват
     .desc = Подготовьтесь схватить цель вблизи следующим нажатием ЛКМ в боевом режиме.
 guard-shepherd-grab-ready = Следующей атакой вы можете схватить цель.
+
+ent-ArcaneGuardShepherdWhistle = свисток призыва охранной овчарки
+    .desc = Свистните, чтобы позвать охранную овчарку. Свисток одноразовый.
+guard-shepherd-whistle-used = Вы свистите, слыша собачий лай вдали.

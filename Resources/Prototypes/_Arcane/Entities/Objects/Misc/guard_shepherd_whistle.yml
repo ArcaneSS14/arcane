@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+- type: entity
+  parent: BaseItem
+  id: ArcaneGuardShepherdWhistle
+  name: guard shepherd summoning whistle
+  description: Blow this single-use whistle to call a Security guard shepherd.
+  components:
+  - type: Sprite
+    sprite: Objects/Fun/whistles.rsi
+    state: whistle
+  - type: Item
+    sprite: Objects/Fun/whistles.rsi
+    size: Tiny
+  - type: UseDelay
+    delay: 10
+  - type: GhostRoleMobSpawner
+    prototype: MobArcaneGuardShepherd
+  - type: GuardShepherdWhistle
+    sound:
+      collection: BaseWhistle
+    popup: guard-shepherd-whistle-used
+    roleComponents:
+    - type: GhostRole
+      makeSentient: false
+      name: ghost-role-information-arcane-guard-shepherd-name
+      description: ghost-role-information-arcane-guard-shepherd-description
+      rules: ghost-role-information-nonantagonist-rules
+      raffle:
+        settings: short
