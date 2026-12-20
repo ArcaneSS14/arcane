@@ -92,6 +92,11 @@
     activateSound: null
     deactivateSound: null
   - type: ScentTracker
+  - type: Prying
+    pryPowered: false
+    instaPry: false
+    force: false
+  - type: Emoting
   - type: Vocal
     screamAction: null
     sounds:
