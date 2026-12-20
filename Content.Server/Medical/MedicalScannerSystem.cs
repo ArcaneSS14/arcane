@@ -144,7 +144,8 @@ namespace Content.Server.Medical
 
         private void OnPortDisconnected(EntityUid uid, MedicalScannerComponent component, PortDisconnectedEvent args)
         {
-            component.ConnectedConsole = null;
+            if (component.ConnectedConsole == args.RemovedPortUid) // Arcane
+                component.ConnectedConsole = null;
         }
 
         private void OnAnchorChanged(EntityUid uid, MedicalScannerComponent component, ref AnchorStateChangedEvent args)

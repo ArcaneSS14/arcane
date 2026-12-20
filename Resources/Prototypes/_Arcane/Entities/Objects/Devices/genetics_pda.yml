@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+- type: entity
+  parent: SciencePDA
+  id: GeneticistPDA
+  name: geneticist PDA
+  description: Unfortunately, this PDA does not come with a free sample of Hulk DNA.
+  components:
+  - type: Pda
+    id: GeneticistIDCard
+  - type: PdaBorderColor
+    borderColor: "#FAFAFA"
+    accentVColor: "#0097CA"

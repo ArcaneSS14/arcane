@@ -2,3 +2,8 @@
   id: Genetics # thats bait
   recipes:
   - XenoCompatibilityImplanter
+  # Orion-Edit-Start
+  - GeneticsDisk
+  - HandheldGeneticsScanner
+  - GeneticsConsoleCircuitboard
+  # Orion-Edit-End

@@ -764,7 +764,7 @@ namespace Content.Shared.Interaction
             if (!Resolve(other, ref other.Comp))
                 return false;
 
-            var ev = new InRangeOverrideEvent(origin, other);
+            var ev = new InRangeOverrideEvent(origin, other) { Range = range }; // Arcane
             RaiseLocalEvent(origin, ref ev);
 
             if (ev.Handled)
@@ -776,7 +776,7 @@ namespace Content.Shared.Interaction
                 other,
                 other.Comp.Coordinates,
                 other.Comp.LocalRotation,
-                range,
+                ev.Range, // Arcane
                 collisionMask,
                 predicate,
                 popup,
@@ -1635,6 +1635,7 @@ namespace Content.Shared.Interaction
     {
         public readonly EntityUid User = User;
         public readonly EntityUid Target = Target;
+        public float Range; // Arcane
 
         public bool Handled;
         public bool InRange = false;

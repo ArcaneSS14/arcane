@@ -516,6 +516,7 @@ public enum LogType
     /// <summary>
     /// Paint spray interactions.
     /// </summary>
+    Genetics = 10007, // Arcane
     Paint = 10006, // Goobstation
 
     // Arcane-start

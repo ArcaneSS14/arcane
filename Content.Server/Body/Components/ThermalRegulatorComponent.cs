@@ -6,7 +6,7 @@ using Robust.Shared.Serialization.TypeSerializers.Implementations.Custom;
 namespace Content.Server.Body.Components;
 
 [RegisterComponent]
-[Access(typeof(ThermalRegulatorSystem))]
+[Access(typeof(ThermalRegulatorSystem), typeof(Content.Server._Arcane.Genetics.Abilities.ThermalRegulatorMutationSystem))] // Arcane
 public sealed partial class ThermalRegulatorComponent : Component
 {
     /// <summary>

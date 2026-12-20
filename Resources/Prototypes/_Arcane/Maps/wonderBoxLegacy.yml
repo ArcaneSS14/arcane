@@ -49,6 +49,7 @@
             Psychologist: [ 1, 1 ]
             # Science
             ResearchDirector: [ 1, 1 ]
+            Geneticist: [ 1, 1 ] # Orion
             Scientist: [ 8, 5 ]
             Roboticist: [ 4, 3 ]
             ResearchAssistant: [ 6, 5 ]

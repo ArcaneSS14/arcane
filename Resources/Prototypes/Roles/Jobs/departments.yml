@@ -197,6 +197,7 @@
   roles:
   - ResearchDirector
   - Scientist
+  - Geneticist # Orion
   - ResearchAssistant
   - Roboticist #Goob
   stationAccount: Science # Arcane

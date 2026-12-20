@@ -5,7 +5,7 @@ meta:
   forkId: arcane
   forkVersion: 045e1f70c57558b76595316d8f399599f85bc753
   time: 11/08/2026 10:29:20
-  entityCount: 32304
+  entityCount: 32308
 maps:
 - 1
 grids:
@@ -104961,6 +104961,18 @@ entities:
     - type: Transform
       parent: 2
       pos: -0.5,10.5
+- proto: ComputerGeneticsConsole
+  entities:
+  - uid: 32306
+    components:
+    - type: Transform
+      pos: 71.5,-17.5
+      parent: 2
+    - type: DeviceLinkSource
+      linkedPorts:
+        32305:
+        - - MedicalScannerSender
+          - MedicalScannerReceiver
 - proto: ComputerId
   entities:
   - uid: 11567
@@ -106907,6 +106919,20 @@ entities:
       parent: 2
       rot: -1.5707963267948966 rad
       pos: -12.5,5.5
+- proto: LockerGeneticistFilled
+  entities:
+  - uid: 32307
+    components:
+    - type: Transform
+      pos: 69.5,-16.5
+      parent: 2
+- proto: SpawnPointGeneticist
+  entities:
+  - uid: 32308
+    components:
+    - type: Transform
+      pos: 70.5,-17.5
+      parent: 2
 - proto: d6Dice
   entities:
   - uid: 11860
@@ -169593,6 +169619,11 @@ entities:
       - Syndicate
 - proto: MedicalScanner
   entities:
+  - uid: 32305
+    components:
+    - type: Transform
+      pos: 71.5,-16.5
+      parent: 2
   - uid: 20855
     components:
     - type: Transform
