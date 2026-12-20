@@ -1,4 +1,6 @@
 using System.Threading;
+using Content.Shared._Arcane.DiscordRoles;
+using Content.Shared.Humanoid;
 using System.Threading.Tasks;
 using Content.Server._EinsteinEngines.Language;
 using Content.Server.Chat.Systems;
@@ -27,6 +29,8 @@ public sealed partial class TTSSystem : EntitySystem
     [Dependency] private LanguageSystem _language = default!;
     [Dependency] private ExamineSystemShared _examineSystem = default!;
 
+    [Dependency] private readonly ISharedDiscordRoleManager _roles = default!;
+
     private const int MaxMessageChars = 300;
     private bool _isEnabled;
 
@@ -53,7 +57,23 @@ public sealed partial class TTSSystem : EntitySystem
         SubscribeNetworkEvent<TTSVoiceChangeSelectedMessage>(OnVoiceChangeSelected);
     }
 
-    private async void OnEntitySpoke(EntityUid uid, TTSComponent component, EntitySpokeEvent args)
+    // Check the current speaker on every use so changes of role or control take effect immediately.
+    public string? GetSpeaker(EntityUid uid, TTSComponent component)
+    {
+        if (!_prototypeManager.TryIndex(component.VoicePrototype, out var voice))
+            return null;
+
+        var source = component.RelaySource ?? uid;
+        if (!voice.Sponsor || voice.CanUse(_roles, CompOrNull<ActorComponent>(source)?.PlayerSession))
+            return voice.Speaker;
+
+        var fallback = TryComp<HumanoidAppearanceComponent>(source, out var humanoid)
+            ? SharedHumanoidAppearanceSystem.DefaultSexVoice[humanoid.Sex]
+            : SharedHumanoidAppearanceSystem.DefaultVoice;
+        return _prototypeManager.Index<TTSVoicePrototype>(fallback).Speaker;
+    }
+
+    private void OnEntitySpoke(EntityUid uid, TTSComponent component, EntitySpokeEvent args)
     {
         if (!_isEnabled || args.Message.Length > MaxMessageChars)
             return;
@@ -61,19 +81,19 @@ public sealed partial class TTSSystem : EntitySystem
         if (!args.Language.SpeechOverride.RequireSpeech)
             return;
 
-        var voiceId = component.VoicePrototype;
+        var speaker = GetSpeaker(uid, component);
         var effect = component.Effect;
 
-        if (!_prototypeManager.TryIndex(voiceId, out var protoVoice))
+        if (speaker == null)
             return;
 
         if (args.IsWhisper)
         {
-            HandleWhisper(uid, args.Message, args.Language, protoVoice.Speaker, effect);
+            HandleWhisper(uid, args.Message, args.Language, speaker, effect);
             return;
         }
 
-        HandleSay(uid, args.Message, args.Language, protoVoice.Speaker, effect);
+        HandleSay(uid, args.Message, args.Language, speaker, effect);
     }
 
     private void OnTTSRadioPlayEvent(EntityUid uid, ActorComponent comp, ref TTSRadioPlayEvent args)
@@ -86,15 +106,8 @@ public sealed partial class TTSSystem : EntitySystem
 
     private void OnTTSAnnouncePlayEvent(ref TTSAnnouncePlayEvent args)
     {
-        string? voice = null;
-        if (TryComp<TTSComponent>(args.Sender, out var ttsComponent)
-            && ttsComponent.VoicePrototype is { } voiceId
-            && _prototypeManager.TryIndex(voiceId, out var voicePrototype))
-        {
-            voice = voicePrototype.Speaker;
-        }
-
-        if (voice != null)
+        if (args.Sender is { } sender && TryComp<TTSComponent>(sender, out var ttsComponent) &&
+            GetSpeaker(sender, ttsComponent) is { } voice)
         {
             var receivers = args.Receievers;
             var message = args.Message;

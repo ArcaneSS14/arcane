@@ -200,6 +200,8 @@ public sealed class RadioDeviceSystem : SharedRadioDeviceSystem
             var speakerTts = TryComp<TTSComponent>(uid, out var existingTts) ? existingTts : AddComp<TTSComponent>(uid);
 
             var oldVoice = speakerTts.VoicePrototype;
+            var oldSource = speakerTts.RelaySource; // Arcane
+            speakerTts.RelaySource = sourceTts.RelaySource ?? args.MessageSource; // Arcane
             var oldEffect = speakerTts.Effect;
             speakerTts.VoicePrototype = voiceId;
             speakerTts.Effect = HasComp<IntercomComponent>(uid) || HasComp<StationRadioReceiverComponent>(uid)
@@ -212,6 +214,7 @@ public sealed class RadioDeviceSystem : SharedRadioDeviceSystem
             }
             finally
             {
+                speakerTts.RelaySource = oldSource; // Arcane
                 speakerTts.VoicePrototype = oldVoice;
                 speakerTts.Effect = oldEffect;
                 if (existingTts == null)

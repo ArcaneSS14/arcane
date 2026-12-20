@@ -10,6 +10,11 @@ using System.Text.Json;
 using System.Text.Json.Serialization; // Arcane
 using System.Threading;
 using System.Threading.Tasks;
+// Arcane-Edit-Start
+using Content.Server._Arcane.DiscordRoles;
+using Content.Shared._Arcane.DiscordRoles;
+using Content.Shared._Arcane.Sponsor;
+// Arcane-Edit-End
 using Content.Server.Administration.Logs;
 using Content.Server.Administration.Managers;
 using Content.Shared._Arcane.ERP;
@@ -1993,27 +1998,44 @@ INSERT INTO player_round (players_id, rounds_id) VALUES ({players[player]}, {id}
         public async Task<List<RMCPatronSummary>> GetAllPatrons()
         {
             await using var db = await GetDb();
+            // Arcane-Edit-Start
+            // Arcane subscriptions are Discord roles and need no RMC tier row for the credits.
+            var sponsors = SponsorRoleBenefits.All
+                .Where(pair => pair.Key.SponsorLevel() > 0)
+                .ToDictionary(pair => DiscordRoleIds.All[pair.Key], pair => new RMCPatronTier
+                {
+                    DiscordRole = DiscordRoleIds.All[pair.Key],
+                    Name = pair.Value.TierName,
+                    Priority = pair.Key.SponsorLevel(),
+                    ShowOnCredits = true,
+                });
+            var sponsorIds = sponsors.Keys.ToArray();
             var matches = await (
                     from linked in db.DbContext.RMCLinkedAccounts
                     from role in linked.Discord.Roles
-                    join tier in db.DbContext.RMCPatronTiers on role.RoleId equals tier.DiscordRole
+                    join tier in db.DbContext.RMCPatronTiers on role.RoleId equals tier.DiscordRole into tiers
+                    from tier in tiers.DefaultIfEmpty()
+                    where tier != null || sponsorIds.Contains(role.RoleId)
                     select new
                     {
                         linked.PlayerId,
                         PlayerName = linked.Player.LastSeenUserName,
+                        role.RoleId,
                         Tier = tier,
                     })
                 .AsNoTracking()
                 .ToListAsync();
 
             return matches
+                .Select(match => new RMCPatronSummary(match.PlayerId, match.PlayerName,
+                    sponsors.GetValueOrDefault(match.RoleId) ?? match.Tier!))
                 .GroupBy(match => match.PlayerId)
                 .Select(group => group
                     .OrderByDescending(match => match.Tier.Priority)
                     .ThenBy(match => match.Tier.Id)
                     .First())
-                .Select(match => new RMCPatronSummary(match.PlayerId, match.PlayerName, match.Tier))
                 .ToList();
+            // Arcane-Edit-End
         }
 
         public async Task SetGhostColor(Guid player, System.Drawing.Color? color)

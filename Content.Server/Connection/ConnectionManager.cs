@@ -387,7 +387,6 @@ namespace Content.Server.Connection
                 return true;
 
             return _discordRoles.HasRole(session, DiscordRole.SponsorTier1) ||
-                   _discordRoles.HasRole(session, DiscordRole.SponsorTier2) ||
                    _discordRoles.HasRole(session, DiscordRole.AdminBenefit);
         }
 
@@ -397,7 +396,6 @@ namespace Content.Server.Connection
                 return true;
 
             return await _discordRoles.HasRole(userId, DiscordRole.SponsorTier1, default) ||
-                   await _discordRoles.HasRole(userId, DiscordRole.SponsorTier2, default) ||
                    await _discordRoles.HasRole(userId, DiscordRole.AdminBenefit, default);
         }
 

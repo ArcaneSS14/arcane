@@ -132,12 +132,15 @@ public sealed class TelephoneSystem : SharedTelephoneSystem
             var speakerTts = TryComp<TTSComponent>(speaker, out var existingTts) ? existingTts : AddComp<TTSComponent>(speaker);
 
             var oldVoice = speakerTts.VoicePrototype;
+            var oldSource = speakerTts.RelaySource; // Arcane
+            speakerTts.RelaySource = sourceTts.RelaySource ?? args.MessageSource; // Arcane
             var oldEffect = speakerTts.Effect;
             speakerTts.VoicePrototype = voiceId;
             speakerTts.Effect = HasComp<HolopadHologramComponent>(speaker) ? "robotic" : sourceTts.Effect;
 
             _chat.TrySendInGameICMessage(speaker, args.Message, volume, range, nameOverride: name, checkRadioPrefix: false, languageOverride: args.Language);
 
+            speakerTts.RelaySource = oldSource; // Arcane
             speakerTts.VoicePrototype = oldVoice;
             speakerTts.Effect = oldEffect;
             if (existingTts == null)

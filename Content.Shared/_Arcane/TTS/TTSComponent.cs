@@ -11,4 +11,7 @@ public sealed partial class TTSComponent : Component
 
     [DataField]
     public string? Effect;
+
+    // Original speaker while a phone or radio temporarily relays their voice.
+    public EntityUid? RelaySource;
 }

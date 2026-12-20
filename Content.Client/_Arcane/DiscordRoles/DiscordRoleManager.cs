@@ -16,7 +16,7 @@ public sealed class DiscordRoleManager : IPostInjectInit, ISharedDiscordRoleMana
 
     public bool HasRole(ICommonSession session, DiscordRole role)
     {
-        return _player.LocalSession?.UserId == session.UserId && _roles.Contains(role);
+        return _player.LocalSession?.UserId == session.UserId && _roles.Grants(role);
     }
 
     public bool HasAnyRole(ICommonSession session, HashSet<DiscordRole> roles)
@@ -26,7 +26,7 @@ public sealed class DiscordRoleManager : IPostInjectInit, ISharedDiscordRoleMana
 
         foreach (var role in roles)
         {
-            if (_roles.Contains(role))
+            if (_roles.Grants(role))
                 return true;
         }
 

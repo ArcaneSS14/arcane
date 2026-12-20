@@ -473,7 +473,7 @@ namespace Content.Shared.Preferences
             // Arcane-Start
             var voiceCandidates = prototypeManager
                 .EnumeratePrototypes<TTSVoicePrototype>()
-                .Where(o => o.RoundStart && CanHaveVoice(o, sex))
+                .Where(o => !o.Sponsor && CanHaveVoice(o, sex))
                 .ToArray();
 
             var voiceId = voiceCandidates.Length > 0
@@ -1243,7 +1243,7 @@ namespace Content.Shared.Preferences
 
             // Arcane-Start
             prototypeManager.TryIndex<TTSVoicePrototype>(Voice, out var voice);
-            if (voice == null)
+            if (voice == null || !voice.CanUse(discordRoles, session))
                 Voice = SharedHumanoidAppearanceSystem.DefaultSexVoice[sex];
             // Arcane-End
 

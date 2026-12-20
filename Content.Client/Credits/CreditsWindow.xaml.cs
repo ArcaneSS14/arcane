@@ -38,16 +38,6 @@ public sealed partial class CreditsWindow : DefaultWindow
     [Dependency] private readonly ILocalizationManager _loc = default!;
     [Dependency] private readonly LinkAccountManager _linkAccount = default!;
 
-    private static readonly Dictionary<string, int> PatronTierPriority = new()
-    {
-        // arcane sponsor start
-        [SponsorRoleBenefits.All[DiscordRole.SponsorTier2].TierName] =
-            SponsorRoleBenefits.All[DiscordRole.SponsorTier2].CreditsPriority,
-        [SponsorRoleBenefits.All[DiscordRole.SponsorTier1].TierName] =
-            SponsorRoleBenefits.All[DiscordRole.SponsorTier1].CreditsPriority,
-        // arcane sponsor end
-    };
-
     private readonly List<FormattedMessage> _attributions = [];
     private readonly ISawmill _sawmill = Logger.GetSawmill("Credits");
 
@@ -307,8 +297,16 @@ public sealed partial class CreditsWindow : DefaultWindow
                 patronsContainer.AddChild(new Control { MinSize = new Vector2(0, 10) });
 
             first = false;
-            patronsContainer.AddChild(new Label
-                { StyleClasses = { StyleClass.LabelHeading }, Text = GetTierName(tier.Key) });
+            // Arcane-Edit-Start
+            var heading = new Label { StyleClasses = { StyleClass.LabelHeading }, Text = GetTierName(tier.Key) };
+            var diamond = SponsorRoleBenefits.All[DiscordRole.SponsorTier3];
+            if (tier.Key == diamond.TierName)
+            {
+                heading.Text = Loc.GetString("arcane-sponsor-tier-three-title");
+                heading.FontColorOverride = Color.FromHex(diamond.OocColor);
+            }
+            patronsContainer.AddChild(heading);
+            // Arcane-Edit-End
         // Goob end
 
             var msg = string.Join(", ", tier.OrderBy(p => p.Name).Select(p => p.Name));
@@ -323,6 +321,9 @@ public sealed partial class CreditsWindow : DefaultWindow
     // Goob start - patron tier prototypes
     private int GetTierPriority(string tier)
     {
+        if (SponsorRoleBenefits.TryGetRole(tier, out var role)) // Arcane
+            return SponsorRoleBenefits.All[role].CreditsPriority; // Arcane
+
         return _protoManager.TryIndex<PatronTierPrototype>(tier, out var proto) ? proto.Priority : int.MaxValue;
     }
 
