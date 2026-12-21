@@ -9,3 +9,10 @@
   id: ArcaneClothingCutout
   kind: source
   path: /Textures/_Arcane/Shaders/clothing_cutout.swsl
+
+- type: shader
+  id: ArcaneDisplacedClothingCutout
+  kind: source
+  path: /Textures/_Arcane/Shaders/displaced_clothing_cutout.swsl
+  params:
+    displacementSize: 127

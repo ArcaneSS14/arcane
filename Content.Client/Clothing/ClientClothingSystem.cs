@@ -371,7 +371,10 @@ public sealed class ClientClothingSystem : ClothingSystem
                 if (layerData.State is not null && inventory.SpeciesId is not null && layerData.State.EndsWith(inventory.SpeciesId))
                     continue;
 
-                if (_displacement.TryAddDisplacement(displacementData, (equipee, sprite), index, key, out var displacementKey))
+                // Arcane-Start
+                var shaderOverride = layerData.Shader == "ArcaneClothingCutout" ? "ArcaneDisplacedClothingCutout" : null;
+                if (_displacement.TryAddDisplacement(displacementData, (equipee, sprite), index, key, out var displacementKey, shaderOverride))
+                // Arcane-End
                 {
                     revealedLayers.Add(displacementKey);
                     index++;

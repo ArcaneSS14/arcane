@@ -20,20 +20,24 @@ public sealed class DisplacementMapSystem : EntitySystem
     /// <param name="index">Index of the layer where the new map layer will be added</param>
     /// <param name="key">Unique layer key, which will determine which layer to apply displacement map to</param>
     /// <param name="displacementKey">The key of the new displacement map layer added by this function.</param>
+    /// <param name="shaderOverride">Optional shader for this layer instead of the displacement map's default.</param> // Arcane-Edit
     /// <returns></returns>
     public bool TryAddDisplacement(DisplacementData data,
         Entity<SpriteComponent> sprite,
         int index,
         object key,
-        out string displacementKey)
+        out string displacementKey,
+        string? shaderOverride = null) // Arcane-Edit
     {
         displacementKey = $"{key}-displacement";
 
         if (key.ToString() is null)
             return false;
 
-        if (data.ShaderOverride != null)
-            sprite.Comp.LayerSetShader(index, data.ShaderOverride);
+        // Arcane-Start
+        if ((shaderOverride ?? data.ShaderOverride) is { } shader)
+            sprite.Comp.LayerSetShader(index, shader);
+        // Arcane-End
 
         _sprite.RemoveLayer(sprite.AsNullable(), displacementKey, false);
 
