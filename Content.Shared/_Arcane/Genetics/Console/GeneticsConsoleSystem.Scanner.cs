@@ -82,7 +82,8 @@ public sealed partial class GeneticsConsoleSystem
             ent.Comp.ScanDelay,
             new ScanDoAfterEvent(GetNetEntity(mob)),
             eventTarget: ent,
-            target: mob,
+            // The console operator cannot directly reach a patient inside the medical scanner.
+            target: ent.Comp.Scanner == ent.Owner ? mob : ent.Owner,
             used: ent)
         {
             BreakOnMove = true,

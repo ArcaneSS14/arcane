@@ -152,7 +152,7 @@ public sealed partial class GeneticsConsoleSystem : EntitySystem
             ent.Comp.SequenceDelay,
             new SequenceDoAfterEvent(GetNetEntity(mob), args.Index),
             eventTarget: ent,
-            target: mob,
+            target: ent,
             used: ent)
         {
             BreakOnMove = true,
@@ -253,7 +253,7 @@ public sealed partial class GeneticsConsoleSystem : EntitySystem
             ent.Comp.SequenceDelay,
             new CombineDoAfterEvent(GetNetEntity(mob), args.Index),
             eventTarget: ent,
-            target: mob,
+            target: ent,
             used: ent)
         {
             BreakOnMove = true,

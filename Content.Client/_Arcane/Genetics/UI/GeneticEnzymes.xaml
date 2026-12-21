@@ -30,8 +30,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <Label Text="Skin Color:"/>
                 <Label Name="DiskSkinLabel" Text="{Loc 'generic-not-available-shorthand'}"/>
             </GridContainer>
-            <controls:StripeBack MaxWidth="250"> <!-- sanabi -->
-                <Button Name="ApplyButton" Margin="4" Text="{Loc 'genetics-console-apply-enzymes'}" MaxWidth="220" Disabled="True"/>
+            <controls:StripeBack HorizontalAlignment="Center">
+                <Button Name="ApplyButton" Margin="4" Text="{Loc 'genetics-console-apply-enzymes'}" Disabled="True"/>
             </controls:StripeBack>
         </BoxContainer>
     </BoxContainer>

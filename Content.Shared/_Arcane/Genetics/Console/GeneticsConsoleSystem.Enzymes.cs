@@ -59,7 +59,7 @@ public sealed partial class GeneticsConsoleSystem
             ent.Comp.ApplyDuration,
             new ApplyEnzymesDoAfterEvent(GetNetEntity(mob)),
             eventTarget: ent,
-            target: mob,
+            target: ent,
             used: ent)
         {
             BreakOnMove = true,

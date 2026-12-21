@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <BoxContainer Orientation="Horizontal">
             <genetics:SequenceButtons Name="SequenceButtons"/>
             <genetics:SequenceInfo Name="Info">
-                <Button Name="CombineButton" Text="{Loc 'genetics-console-combine-button'}" Disabled="True" MaxWidth="120"/>
+                <Button Name="CombineButton" Text="{Loc 'genetics-console-combine-button'}" Disabled="True" HorizontalAlignment="Left"/>
             </genetics:SequenceInfo>
             <BoxContainer Name="NoSequence" Align="Center" HorizontalExpand="True">
                 <Label Text="{Loc 'genetics-console-sequencer-no-sequence-selected'}"/>

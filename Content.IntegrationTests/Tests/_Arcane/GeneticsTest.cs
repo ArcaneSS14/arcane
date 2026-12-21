@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Content.Shared.Body.Part;
 using Content.Shared.Body.Systems;
 using Content.Server.Medical;
+using Content.Server.Power.Components;
 using Content.Server.Polymorph.Systems;
 using Content.Shared.Polymorph;
 using Content.Shared._Arcane.Genetics.Console;
@@ -11,6 +12,7 @@ using Content.Shared._Arcane.Genetics.Mutations;
 using Content.Shared.DeviceLinking;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Timing;
 
 namespace Content.IntegrationTests.Tests._Arcane;
 
@@ -108,6 +110,44 @@ public sealed class GeneticsTest
             Assert.That(Sequences(human), Is.EquivalentTo(original));
         });
 
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task ConsoleScansPatientInsideMedicalScanner()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var genetics = server.System<GeneticsConsoleSystem>();
+        var genomes = server.System<ScannedGenomeSystem>();
+        EntityUid subject = default;
+        var scanTicks = 0;
+
+        await server.WaitAssertion(() =>
+        {
+            var console = entities.SpawnAtPosition("ComputerGeneticsConsole", map.GridCoords);
+            entities.RemoveComponent<ApcPowerReceiverComponent>(console);
+            var scanner = entities.SpawnAtPosition("MedicalScanner", map.GridCoords);
+            var user = entities.SpawnAtPosition("MobHuman", map.GridCoords);
+            subject = entities.SpawnAtPosition("MobHuman", map.GridCoords);
+            server.System<SharedDeviceLinkSystem>().ToggleLink(null, console, scanner, "MedicalScannerSender", "MedicalScannerReceiver");
+            server.System<MedicalScannerSystem>().InsertBody(scanner, subject, null);
+            Assert.That(genetics.CanScan(console, subject), Is.True);
+
+            var component = entities.GetComponent<GeneticsScannerComponent>(console);
+            scanTicks = (int) (component.ScanDelay.TotalSeconds * server.ResolveDependency<IGameTiming>().TickRate) + 2;
+            entities.EventBus.RaiseLocalEvent(console, new GeneticsConsoleScanMessage
+            {
+                Actor = user,
+                UiKey = GeneticsConsoleUiKey.Key,
+            });
+            Assert.That(component.Busy, Is.True);
+        });
+
+        await server.WaitRunTicks(scanTicks);
+        await server.WaitAssertion(() => Assert.That(genomes.IsScanned(subject), Is.True));
         await pair.CleanReturnAsync();
     }
 
