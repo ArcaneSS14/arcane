@@ -172,6 +172,11 @@
       Futanari: FemaleTajaran
     # Arcane-Edit-End
   - type: NoShoesSilentFootsteps
+  # Arcane-Start
+  - type: JumpAbility
+    action: ActionArcaneTajaranJump
+    jumpDistance: 5
+  # Arcane-End
   - type: Tag
     tags:
     - CanPilot
