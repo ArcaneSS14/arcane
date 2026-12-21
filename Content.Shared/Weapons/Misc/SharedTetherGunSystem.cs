@@ -247,6 +247,8 @@ public abstract partial class SharedTetherGunSystem : EntitySystem
         Dirty(gunUid, component);
     }
 
+    internal void ReleaseTether(EntityUid uid, BaseForceGunComponent gun) => StopTether(uid, gun); // Arcane
+
     protected virtual void StopTether(EntityUid gunUid, BaseForceGunComponent component, bool land = true, bool transfer = false)
     {
         if (component.Tethered == null)

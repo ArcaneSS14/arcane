@@ -680,6 +680,10 @@ public abstract partial class SharedMoverController : VirtualController
 
         var position = _mapSystem.LocalToTile(xform.GridUid.Value, grid, xform.Coordinates);
         var soundEv = new GetFootstepSoundEvent(uid);
+        // Arcane-Edit-Start
+        var step = new Content.Shared._Arcane.Genetics.Mutations.FootStepEvent(uid);
+        RaiseLocalEvent(uid, ref step);
+        // Arcane-Edit-End
 
         // If the coordinates have a FootstepModifier component
         // i.e. component that emit sound on footsteps emit that sound

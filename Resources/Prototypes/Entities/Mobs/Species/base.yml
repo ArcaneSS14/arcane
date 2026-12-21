@@ -184,6 +184,7 @@
   - type: StandingState
   - type: Crawler
   - type: Dna
+  - type: Mutatable # Orion
   - type: Scent # Einstein Engines
   - type: ScentPath # Arcane
   - type: MindContainer

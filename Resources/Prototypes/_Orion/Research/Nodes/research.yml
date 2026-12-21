@@ -31,6 +31,9 @@
   - ArtifactCrusherMachineCircuitboard
   - ExperimentalCircuitBoard
   - ResearchDataDisk
+  - GeneticsConsoleCircuitboard
+  - GeneticsDisk
+  - HandheldGeneticsScanner
   position: 0,4
 
 - type: technology

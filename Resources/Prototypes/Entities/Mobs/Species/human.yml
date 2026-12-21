@@ -6,6 +6,11 @@
   name: Urist McHands
   abstract: true
   components:
+  # Orion-Edit-Start
+  - type: Mutatable
+    dormant:
+    - MutationMonkified # return to monke
+  # Orion-Edit-End
   - type: Hunger
   - type: Icon # It will not have an icon in the adminspawn menu without this. Body parts seem fine for whatever reason.
     sprite: Mobs/Species/Human/parts.rsi

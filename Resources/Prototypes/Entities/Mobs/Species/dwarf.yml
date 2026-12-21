@@ -7,6 +7,12 @@
   id: BaseMobDwarf
   abstract: true
   components:
+  # Orion-Edit-Start
+  - type: Mutatable
+    dormant:
+    - MutationDwarfism # not activated by default it would be too silly
+    - MutationRockEater # non parity but peak
+  # Orion-Edit-End
   # Arcane-Start
   - type: Damageable
 #    damageModifierSet: Dwarf # Arcane-Edit

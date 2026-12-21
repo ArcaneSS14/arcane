@@ -7,6 +7,12 @@
   id: BaseMobReptilian
   abstract: true
   components:
+  # Orion-Edit-Start
+  - type: Mutatable
+    dormant:
+    - MutationFireBreath
+    - MutationMonkified # return to kobold
+  # Orion-Edit-End
   - type: HumanoidAppearance
     species: Reptilian
     hideLayersOnEquip:

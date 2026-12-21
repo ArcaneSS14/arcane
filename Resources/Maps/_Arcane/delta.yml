@@ -5,7 +5,7 @@ meta:
   forkId: ""
   forkVersion: ""
   time: 10/20/2026 14:29:31
-  entityCount: 38538
+  entityCount: 38542
 maps:
 - 1
 grids:
@@ -114545,6 +114545,32 @@ entities:
       rot: 1.5707963267948966 rad
       pos: -49.5,22.5
       parent: 2
+- proto: ComputerGeneticsConsole
+  entities:
+  - uid: 38540
+    components:
+    - type: Transform
+      pos: -4.5,-35.5
+      parent: 2
+    - type: DeviceLinkSource
+      linkedPorts:
+        38539:
+        - - MedicalScannerSender
+          - MedicalScannerReceiver
+- proto: LockerGeneticistFilled
+  entities:
+  - uid: 38541
+    components:
+    - type: Transform
+      pos: -8.5,-32.5
+      parent: 2
+- proto: SpawnPointGeneticist
+  entities:
+  - uid: 38542
+    components:
+    - type: Transform
+      pos: -5.5,-34.5
+      parent: 2
 - proto: computerBodyScanner
   entities:
   - uid: 15484
@@ -184335,6 +184361,11 @@ entities:
       parent: 2
 - proto: MedicalScanner
   entities:
+  - uid: 38539
+    components:
+    - type: Transform
+      pos: -5.5,-35.5
+      parent: 2
   - uid: 25506
     components:
     - type: Transform
