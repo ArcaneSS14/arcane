@@ -33,6 +33,7 @@ public sealed partial class GrabIntentSystem
 
         SubscribeLocalEvent<GrabIntentComponent, AttackedEvent>(OnAttacked);
         SubscribeLocalEvent<GrabIntentComponent, RefreshMovementSpeedModifiersEvent>(OnRefreshMovespeed);
+        SubscribeLocalEvent<GrabIntentComponent, GrabStartAttemptEvent>(OnGrabStartAttempt); // Arcane
     }
 
     #endregion
@@ -60,6 +61,14 @@ public sealed partial class GrabIntentSystem
 
         ResetGrabEscapeChance((ent.Owner, pullable, ent.Comp), (pullerUid, puller, grabIntent));
     }
+
+    // Arcane-Start
+    private void OnGrabStartAttempt(Entity<GrabIntentComponent> ent, ref GrabStartAttemptEvent args)
+    {
+        if (!args.Force && _timing.CurTime < ent.Comp.NextGrabAttempt)
+            args.Cancelled = true;
+    }
+    // Arcane-End
 
     private void OnAttacked(EntityUid uid, GrabIntentComponent component, ref AttackedEvent args)
     {
@@ -242,8 +251,11 @@ public sealed partial class GrabIntentSystem
         if (!ignoreCombatMode && !_combatMode.IsInCombatMode(pullerUid))
             return false;
 
-        if (_timing.CurTime < meleeWeaponComponent.NextAttack)
+        // Arcane-Start
+        if (_timing.CurTime < meleeWeaponComponent.NextAttack
+            || _timing.CurTime < grabIntentComp.NextGrabAttempt)
             return true;
+        // Arcane-End
 
         var max = meleeWeaponComponent.NextAttack > _timing.CurTime ? meleeWeaponComponent.NextAttack : _timing.CurTime;
         var attackRateEv = new GetMeleeAttackRateEvent(pullerUid, meleeWeaponComponent.AttackRate, 1, pullerUid);
