@@ -38,6 +38,7 @@ namespace Content.Server.Radio.EntitySystems;
 /// </summary>
 public sealed partial class RadioSystem : EntitySystem
 {
+    [Dependency] private readonly Content.Server._Arcane.TTS.TTSSystem _tts = default!; // Arcane
     [Dependency] private readonly INetManager _netMan = default!;
     [Dependency] private readonly IReplayRecordingManager _replay = default!;
     [Dependency] private readonly IAdminLogManager _adminLogger = default!;
@@ -241,11 +242,9 @@ public sealed partial class RadioSystem : EntitySystem
         var notUdsMsg = new ChatMessage(ChatChannel.Radio, obfuscated, obfuscatedWrapped, GetNetEntity(messageSource), null);
 
         // Arcane-Start
-        string? voice = null;
-        if (TryComp<TTSComponent>(messageSource, out var ttsComponent)
-            && ttsComponent.VoicePrototype is { } voiceId
-            && _prototype.TryIndex(voiceId, out var voicePrototype))
-            voice = voicePrototype.Speaker;
+        var voice = TryComp<TTSComponent>(messageSource, out var ttsComponent)
+            ? _tts.GetSpeaker(messageSource, ttsComponent)
+            : null;
         // Arcane-End
         var ev = new RadioReceiveEvent(messageSource, channel, msg, notUdsMsg, language, radioSource, voice); // Arcane-Edit
         // Einstein Engines - Language end

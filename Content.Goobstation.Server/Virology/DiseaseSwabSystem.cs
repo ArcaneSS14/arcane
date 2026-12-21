@@ -72,11 +72,8 @@ public sealed partial class DiseaseSwabSystem : EntitySystem
         if (diseaseUid == ent.Comp.DiseaseUid)
             return;
 
-        Dirty(ent, ent.Comp);
-
         // delete the old disease
         QueueDel(ent.Comp.DiseaseUid);
-        if (diseaseUid != null)
-            ent.Comp.DiseaseUid = _disease.TryClone(diseaseUid.Value);
+        ent.Comp.DiseaseUid = diseaseUid is { } source ? _disease.TryClone(source) : null; // Arcane-Edit
     }
 }

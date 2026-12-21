@@ -1,5 +1,6 @@
 using Content.Shared._CorvaxNext.Alert.Click;
 using Content.Shared.Alert;
+using Content.Shared.Hands;
 using Content.Shared.Hands.Components;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.IdentityManagement;
@@ -22,10 +23,17 @@ public abstract partial class SharedOfferItemSystem : EntitySystem
     {
         SubscribeLocalEvent<OfferItemComponent, InteractUsingEvent>(SetInReceiveMode);
         SubscribeLocalEvent<OfferItemComponent, MoveEvent>(OnMove);
+        SubscribeLocalEvent<OfferItemComponent, DidUnequipHandEvent>(OnUnequipped);
 
         InitializeInteractions();
 
         SubscribeLocalEvent<OfferItemComponent, AcceptOfferAlertEvent>(OnClickAlertEvent);
+    }
+
+    private void OnUnequipped(EntityUid uid, OfferItemComponent component, DidUnequipHandEvent args)
+    {
+        if (!_timing.ApplyingState && component.Item == args.Unequipped)
+            UnOffer(uid, component);
     }
 
     private void OnClickAlertEvent(Entity<OfferItemComponent> ent, ref AcceptOfferAlertEvent ev)
@@ -51,41 +59,47 @@ public abstract partial class SharedOfferItemSystem : EntitySystem
         if (!Resolve(ent, ref ent.Comp))
             return;
 
-        if (!TryComp<OfferItemComponent>(ent.Comp.Target, out var offerItem))
+        if (ent.Comp.Target is not { } giver || !TryComp<OfferItemComponent>(giver, out var offerItem))
             return;
 
         if (offerItem.Hand is null)
             return;
 
-        if (ent.Comp.Target is null)
-            return;
-
         if (!TryComp<HandsComponent>(ent, out var hands))
             return;
 
-        if (offerItem.Item is not null)
+        if (offerItem.Item is { } item)
         {
-            if (!_hands.TryPickup(ent, offerItem.Item.Value, handsComp: hands))
+            // The hand removal fires synchronously during pickup; completing this offer is not a cancellation.
+            offerItem.Item = null;
+            if (!_hands.TryPickup(ent, item, handsComp: hands) || !_hands.IsHolding((ent.Owner, hands), item))
             {
+                if (_hands.GetHeldItem(giver, offerItem.Hand) == item)
+                    offerItem.Item = item;
+                else
+                    UnOffer(giver, offerItem);
+
                 _popup.PopupClient(Loc.GetString("offer-item-full-hand"), ent, ent);
                 return;
             }
 
             _popup.PopupClient(Loc.GetString("offer-item-give",
-                ("item", Identity.Entity(offerItem.Item.Value, EntityManager)),
-                ("target", Identity.Entity(ent, EntityManager))), ent.Comp.Target.Value, ent.Comp.Target.Value);
+                ("item", Identity.Entity(item, EntityManager)),
+                ("target", Identity.Entity(ent, EntityManager))), giver, giver);
 
             _popup.PopupPredicted(Loc.GetString("offer-item-give-other",
-                    ("user", Identity.Entity(ent.Comp.Target.Value, EntityManager)),
-                    ("item", Identity.Entity(offerItem.Item.Value, EntityManager)),
+                    ("user", Identity.Entity(giver, EntityManager)),
+                    ("item", Identity.Entity(item, EntityManager)),
                     ("target", Identity.Entity(ent, EntityManager))),
-                ent.Comp.Target.Value,
+                giver,
                 ent);
         }
 
-        offerItem.Item = null;
-        Dirty(ent);
+        if (ent.Comp.Target != giver)
+            return;
+
         UnReceive(ent, ent, offerItem);
+        Dirty(giver, offerItem);
     }
 
     private void SetInReceiveMode(EntityUid uid, OfferItemComponent component, InteractUsingEvent args)
@@ -118,11 +132,8 @@ public abstract partial class SharedOfferItemSystem : EntitySystem
 
     private void OnMove(EntityUid uid, OfferItemComponent component, MoveEvent args)
     {
-        if (component.Target is null ||
-            _transform.InRange(args.NewPosition,
-                Transform(component.Target.Value).Coordinates,
-                component.MaxOfferDistance)
-            )
+        if (component.Target is not { } targetUid || !TryComp<TransformComponent>(targetUid, out var target) ||
+            _transform.InRange(args.NewPosition, target.Coordinates, component.MaxOfferDistance))
             return;
 
         UnOffer(uid, component);
@@ -133,11 +144,9 @@ public abstract partial class SharedOfferItemSystem : EntitySystem
     /// </summary>
     protected void UnOffer(EntityUid uid, OfferItemComponent component)
     {
-        if (!TryComp<HandsComponent>(uid, out var hands) || hands.ActiveHandId is null)
-            return;
-        if (component.Target is not null && component.Target.Value.Valid && Exists(component.Target.Value))
+        if (component.Target is { } targetUid && !TerminatingOrDeleted(targetUid))
         {
-            if (TryComp<OfferItemComponent>(component.Target.Value, out var offerItem))
+            if (TryComp<OfferItemComponent>(component.Target.Value, out var offerItem) && offerItem.Target == uid)
             {
                 if (!_timing.IsFirstTimePredicted)
                 {
@@ -179,10 +188,8 @@ public abstract partial class SharedOfferItemSystem : EntitySystem
         component.Target = null;
         component.Item = null;
 
-        if (uid.Valid && Exists(uid))
-        {
+        if (!TerminatingOrDeleted(uid))
             Dirty(uid, component);
-        }
     }
 
 

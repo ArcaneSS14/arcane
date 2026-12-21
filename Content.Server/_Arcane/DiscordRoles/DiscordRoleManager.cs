@@ -26,28 +26,25 @@ public sealed class DiscordRoleManager : IPostInjectInit, ISharedDiscordRoleMana
 
     public bool HasRole(ICommonSession session, DiscordRole role)
     {
-        return (_roles.TryGetValue(session.UserId, out var roles) && roles.Contains(role)) ||
-               (_roleOverrides.TryGetValue(session.UserId, out var overrides) && overrides.Contains(role));
+        return (_roles.TryGetValue(session.UserId, out var roles) && roles.Grants(role)) ||
+               (_roleOverrides.TryGetValue(session.UserId, out var overrides) && overrides.Grants(role));
     }
 
     public bool HasAnyRole(ICommonSession session, HashSet<DiscordRole> roles)
     {
-        if (!_roles.TryGetValue(session.UserId, out var cached))
-            return false;
-
-        if (cached.Overlaps(roles))
-            return true;
-
-        if (_roleOverrides.TryGetValue(session.UserId, out var overrides) && overrides.Overlaps(roles))
-            return true;
+        foreach (var role in roles)
+        {
+            if (HasRole(session, role))
+                return true;
+        }
 
         return false;
     }
 
     public async Task<bool> HasRole(NetUserId player, DiscordRole role, CancellationToken cancel)
     {
-        return _roleIds.TryGetId(role, out var roleId) &&
-               await _db.HasDiscordRole(player, roleId, cancel);
+        var ids = await _db.GetDiscordRoleIds(player, cancel);
+        return _roleIds.Resolve(ids).Grants(role);
     }
 
     public async Task ReloadRoles(ICommonSession player, CancellationToken cancel = default)

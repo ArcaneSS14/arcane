@@ -14,6 +14,7 @@
                             <Label Text="{Loc 'arcane-sponsor-tier-one-queue'}" />
                             <Label Text="{Loc 'arcane-sponsor-tier-one-discord'}" />
                             <Label Text="{Loc 'arcane-sponsor-tier-one-ooc'}" />
+                            <Label Text="{Loc 'arcane-sponsor-tier-one-ghosts'}" />
                         </BoxContainer>
                     </PanelContainer>
                     <PanelContainer StyleClasses="ArcaneLobbySurface" Margin="0" VerticalExpand="True">
@@ -26,6 +27,15 @@
                             <Label Text="{Loc 'arcane-sponsor-tier-two-boombox'}" />
                             <Label Text="{Loc 'arcane-sponsor-tier-two-discord'}" />
                             <Label Text="{Loc 'arcane-sponsor-tier-two-ooc'}" />
+                        </BoxContainer>
+                    </PanelContainer>
+                    <PanelContainer StyleClasses="ArcaneLobbySurface">
+                        <BoxContainer Orientation="Vertical" Margin="8" SeparationOverride="3">
+                            <Label Text="{Loc 'arcane-sponsor-tier-three-title'}" StyleClasses="LabelHeadingBigger" FontColorOverride="#69E5F5" />
+                            <Label Text="{Loc 'arcane-sponsor-tier-three-inherits'}" />
+                            <Label Text="{Loc 'arcane-sponsor-tier-three-ghosts'}" />
+                            <Label Text="{Loc 'arcane-sponsor-tier-three-tts'}" />
+                            <Label Text="{Loc 'arcane-sponsor-tier-three-ooc'}" />
                         </BoxContainer>
                     </PanelContainer>
                 </BoxContainer>

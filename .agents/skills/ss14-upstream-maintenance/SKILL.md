@@ -20,7 +20,7 @@ Use this skill whenever a change touches inherited upstream code or may introduc
 7. Treat `RobustToolbox/` as off-limits unless the task explicitly requires engine work and no content-side path will solve it.
 8. Mirror existing folder paths when adding fork-side extensions.
 9. Prefer reusable extensions and public APIs over one-off branches, special cases, or hardcoded fork behavior.
-10. Mark Orion-specific blocks in inherited files outside the owning `_Orion` subtree when the local style uses edit markers or the change would otherwise be hard to identify.
+10. Mark Arcane-specific blocks in inherited files outside the feature-owning subtree when the local style uses edit markers or the change would otherwise be hard to identify.
 
 ## Reference Map
 

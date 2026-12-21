@@ -1,0 +1,9 @@
+tts-voice-name-arc_adam_smasher = Adam Smasher
+tts-voice-name-arc_bill_lfd = Bill (Left 4 Dead)
+tts-voice-name-arc_combine_radio = Combine (radio)
+tts-voice-name-arc_cunningham = Alt Cunningham
+tts-voice-name-arc_king_lich = Lich King
+tts-voice-name-arc_lelush = Lelouch
+tts-voice-name-arc_olga_arcnights = Olga (Arknights)
+tts-voice-name-arc_solder_radio_hl = Soldier (Half-Life radio)
+tts-voice-name-arc_us_cracks = Us Cracks

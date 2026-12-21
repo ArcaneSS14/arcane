@@ -3,113 +3,87 @@
   abstract: true
   category: sponsor
   alwaysVisible: true
+
+- type: customGhost
+  parent: ArcaneSponsorGhost
+  id: arcaneSponsorCrow
+  entity: MobObserverArcaneSponsorCrow
+  name: custom-ghost-sponsor-crow-name
+  description: custom-ghost-sponsor-crow-desc
   restrictions:
   - !type:SponsorGhostRestriction
-
-- type: customGhost
-  parent: ArcaneSponsorGhost
-  id: sponsorWalker
-  entity: MobObserverSponsorWalker
-  name: custom-ghost-sponsor-walker-name
-  description: custom-ghost-sponsor-walker-desc
+    role: SponsorTier1
 
 - type: entity
   parent: MobObserver
-  id: MobObserverSponsorWalker
+  id: MobObserverArcaneSponsorCrow
   categories: [ HideSpawnMenu ]
   components:
   - type: Sprite
-    sprite: _Arcane/Ghosts/sponsor/walker.rsi
+    sprite: _Arcane/Ghosts/sponsor/crow.rsi
     layers:
-    - state: walker
+    - state: crow
       shader: unshaded
 
 - type: customGhost
   parent: ArcaneSponsorGhost
-  id: sponsorTessTheEvil
-  entity: MobObserverSponsorTessTheEvil
-  name: custom-ghost-sponsor-tess-the-evil-name
-  description: custom-ghost-sponsor-tess-the-evil-desc
-
-- type: entity
-  parent: MobObserver
-  id: MobObserverSponsorTessTheEvil
-  categories: [ HideSpawnMenu ]
-  components:
-  - type: Sprite
-    sprite: _Arcane/Ghosts/sponsor/tess_the_evil.rsi
-    layers:
-    - state: tess_the_evil
-      shader: unshaded
-
-- type: customGhost
-  parent: ArcaneSponsorGhost
-  id: sponsorSombreroPenguin
-  entity: MobObserverSponsorSombreroPenguin
-  name: custom-ghost-sponsor-sombrero-penguin-name
-  description: custom-ghost-sponsor-sombrero-penguin-desc
-
-- type: entity
-  parent: MobObserver
-  id: MobObserverSponsorSombreroPenguin
-  categories: [ HideSpawnMenu ]
-  components:
-  - type: Sprite
-    sprite: _Arcane/Ghosts/sponsor/sombrero_penguin.rsi
-    layers:
-    - state: sombrero_penguin
-      shader: unshaded
-
-- type: customGhost
-  parent: ArcaneSponsorGhost
-  id: sponsorPaiFox
-  entity: MobObserverSponsorPaiFox
-  name: custom-ghost-sponsor-pai-fox-name
-  description: custom-ghost-sponsor-pai-fox-desc
-
-- type: entity
-  parent: MobObserver
-  id: MobObserverSponsorPaiFox
-  categories: [ HideSpawnMenu ]
-  components:
-  - type: Sprite
-    sprite: _Arcane/Ghosts/sponsor/pai_fox.rsi
-    layers:
-    - state: pai_fox
-      shader: unshaded
-
-- type: customGhost
-  parent: ArcaneSponsorGhost
-  id: sponsorJellyfish
-  entity: MobObserverSponsorJellyfish
-  name: custom-ghost-sponsor-jellyfish-name
-  description: custom-ghost-sponsor-jellyfish-desc
-
-- type: entity
-  parent: MobObserver
-  id: MobObserverSponsorJellyfish
-  categories: [ HideSpawnMenu ]
-  components:
-  - type: Sprite
-    sprite: _Arcane/Ghosts/sponsor/jellyfish.rsi
-    layers:
-    - state: ghost_jellyfish
-      shader: unshaded
-
-- type: customGhost
-  parent: ArcaneSponsorGhost
-  id: sponsorCat
-  entity: MobObserverSponsorCat
+  id: arcaneSponsorCat
+  entity: MobObserverArcaneSponsorCat
   name: custom-ghost-sponsor-cat-name
   description: custom-ghost-sponsor-cat-desc
+  restrictions:
+  - !type:SponsorGhostRestriction
+    role: SponsorTier2
 
 - type: entity
   parent: MobObserver
-  id: MobObserverSponsorCat
+  id: MobObserverArcaneSponsorCat
   categories: [ HideSpawnMenu ]
   components:
   - type: Sprite
-    sprite: _Arcane/Ghosts/sponsor/cat_ghost.rsi
+    sprite: _Arcane/Ghosts/sponsor/cat.rsi
     layers:
-    - state: cat_ghost
+    - state: cat
+      shader: unshaded
+
+- type: customGhost
+  parent: ArcaneSponsorGhost
+  id: arcaneSponsorFox
+  entity: MobObserverArcaneSponsorFox
+  name: custom-ghost-sponsor-fox-name
+  description: custom-ghost-sponsor-fox-desc
+  restrictions:
+  - !type:SponsorGhostRestriction
+    role: SponsorTier3
+
+- type: entity
+  parent: MobObserver
+  id: MobObserverArcaneSponsorFox
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: Sprite
+    sprite: _Arcane/Ghosts/sponsor/fox.rsi
+    layers:
+    - state: fox
+      shader: unshaded
+
+- type: customGhost
+  parent: ArcaneSponsorGhost
+  id: arcaneSponsorMouse
+  entity: MobObserverArcaneSponsorMouse
+  name: custom-ghost-sponsor-mouse-name
+  description: custom-ghost-sponsor-mouse-desc
+  restrictions:
+  - !type:SponsorGhostRestriction
+    role: SponsorTier3
+
+- type: entity
+  parent: MobObserver
+  id: MobObserverArcaneSponsorMouse
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: Sprite
+    sprite: _Arcane/Ghosts/sponsor/mouse.rsi
+    layers:
+    - state: mouse
       shader: unshaded

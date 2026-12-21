@@ -1,0 +1,9 @@
+tts-voice-name-arc_adam_smasher = Адам Смэшер
+tts-voice-name-arc_bill_lfd = Билл (Left 4 Dead)
+tts-voice-name-arc_combine_radio = Альянс (радио)
+tts-voice-name-arc_cunningham = Альт Каннингем
+tts-voice-name-arc_king_lich = Король-лич
+tts-voice-name-arc_lelush = Лелуш
+tts-voice-name-arc_olga_arcnights = Ольга (Arknights)
+tts-voice-name-arc_solder_radio_hl = Солдат (рация Half-Life)
+tts-voice-name-arc_us_cracks = Us Cracks

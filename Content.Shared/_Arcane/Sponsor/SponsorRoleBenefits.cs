@@ -16,14 +16,16 @@ public static class SponsorRoleBenefits
         {
             [DiscordRole.SponsorTier1] = new("Tier1", "#a624c7", 2, -1),
             [DiscordRole.SponsorTier2] = new("Tier2", "#d8aa2d", 3, -2),
-            [DiscordRole.AdminBenefit] = new("AdminBenefit", "#78ecf5", 5, -3),
-            [DiscordRole.ArtLead] = new("ArtLead", "#ffdaf9", 6, -4)
+            [DiscordRole.SponsorTier3] = new("Tier3", "#69E5F5", 3, -3),
+            [DiscordRole.AdminBenefit] = new("AdminBenefit", "#78ecf5", 5, -4),
+            [DiscordRole.ArtLead] = new("ArtLead", "#ffdaf9", 6, -5)
         };
 
     private static readonly DiscordRole[] Priority =
     [
         DiscordRole.ArtLead,
         DiscordRole.AdminBenefit,
+        DiscordRole.SponsorTier3,
         DiscordRole.SponsorTier2,
         DiscordRole.SponsorTier1,
     ];

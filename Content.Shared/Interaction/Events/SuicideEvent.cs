@@ -18,6 +18,10 @@ public sealed class SuicideEvent : HandledEntityEventArgs
 
     public DamageSpecifier? DamageSpecifier;
     public ProtoId<DamageTypePrototype>? DamageType;
+
+    /// <summary>Whether held items and nearby entities have already been checked before applying default damage.</summary>
+    public bool EnvironmentChecked;
+
     public EntityUid Victim { get; private set; }
 }
 

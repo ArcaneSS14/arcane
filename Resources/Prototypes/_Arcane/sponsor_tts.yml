@@ -1,0 +1,62 @@
+- type: ttsVoice
+  id: arc_adam_smasher
+  name: tts-voice-name-arc_adam_smasher
+  sex: Male
+  speaker: arc_adam_smasher
+  sponsor: true
+
+- type: ttsVoice
+  id: arc_bill_lfd
+  name: tts-voice-name-arc_bill_lfd
+  sex: Male
+  speaker: arc_bill_lfd
+  sponsor: true
+
+- type: ttsVoice
+  id: arc_combine_radio
+  name: tts-voice-name-arc_combine_radio
+  sex: Female
+  speaker: arc_combine_radio
+  sponsor: true
+
+- type: ttsVoice
+  id: arc_cunningham
+  name: tts-voice-name-arc_cunningham
+  sex: Female
+  speaker: arc_cunningham
+  sponsor: true
+
+- type: ttsVoice
+  id: arc_king_lich
+  name: tts-voice-name-arc_king_lich
+  sex: Male
+  speaker: arc_king_lich
+  sponsor: true
+
+- type: ttsVoice
+  id: arc_lelush
+  name: tts-voice-name-arc_lelush
+  sex: Male
+  speaker: arc_lelush
+  sponsor: true
+
+- type: ttsVoice
+  id: arc_olga_arcnights
+  name: tts-voice-name-arc_olga_arcnights
+  sex: Female
+  speaker: arc_olga_arcnights
+  sponsor: true
+
+- type: ttsVoice
+  id: arc_solder_radio_hl
+  name: tts-voice-name-arc_solder_radio_hl
+  sex: Male
+  speaker: arc_solder_radio_hl
+  sponsor: true
+
+- type: ttsVoice
+  id: arc_us_cracks
+  name: tts-voice-name-arc_us_cracks
+  sex: Female
+  speaker: arc_us_cracks
+  sponsor: true

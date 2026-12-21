@@ -1,4 +1,6 @@
+using Content.Shared._Arcane.DiscordRoles;
 using Content.Shared.Humanoid;
+using Robust.Shared.Player;
 using Robust.Shared.Prototypes;
 
 namespace Content.Shared._Arcane.TTS;
@@ -28,4 +30,12 @@ public sealed partial class TTSVoicePrototype : IPrototype
     /// </summary>
     [DataField("roundStart")]
     public bool RoundStart { get; private set; } = true;
+
+    [DataField]
+    public bool Sponsor { get; private set; }
+
+    public bool CanUse(ISharedDiscordRoleManager roles, ICommonSession? session)
+    {
+        return !Sponsor || session != null && roles.HasRole(session, DiscordRole.SponsorTier3);
+    }
 }

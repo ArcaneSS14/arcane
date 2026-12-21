@@ -14,13 +14,14 @@ public sealed partial class SponsorGhostRestriction : CustomGhostRestriction
     public override bool CanUse(ICommonSession player, [NotNullWhen(false)] out string? failReason)
     {
         var roles = IoCManager.Resolve<ISharedDiscordRoleManager>();
-        if (roles.HasRole(player, Role) || roles.HasRole(player, DiscordRole.AdminBenefit))
+        if (roles.HasRole(player, Role) ||
+            DiscordRole.SponsorTier2.Grants(Role) && roles.HasRole(player, DiscordRole.AdminBenefit))
         {
             failReason = null;
             return true;
         }
 
-        failReason = Loc.GetString("custom-ghost-fail-sponsor-tier-two");
+        failReason = Loc.GetString("custom-ghost-fail-sponsor-tier", ("tier", Role.SponsorLevel()));
         return false;
     }
 }

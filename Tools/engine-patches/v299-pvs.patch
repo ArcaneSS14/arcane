@@ -1,0 +1,191 @@
+diff --git a/Robust.Server/GameStates/PvsData.cs b/Robust.Server/GameStates/PvsData.cs
+index 49afa945fbf41876e12a21e77b67191e17755d9f..d3bbe4429eaca8f6152eeed672d3b9de2843616a 100644
+--- a/Robust.Server/GameStates/PvsData.cs
++++ b/Robust.Server/GameStates/PvsData.cs
+@@ -8,13 +8,21 @@ using Robust.Shared.Collections;
+ using Robust.Shared.GameObjects;
+ using Robust.Shared.GameStates;
+ using Robust.Shared.Network;
+-using Robust.Shared.Network.Messages;
+ using Robust.Shared.Player;
+ using Robust.Shared.Timing;
+ using Robust.Shared.Utility;
+ 
+ namespace Robust.Server.GameStates;
+ 
++// Arcane-Start
++internal enum PvsDelivery : byte
++{
++    Unreliable,
++    ReliableRecovery,
++    Forced,
++}
++
++// Arcane-End
+ /// <summary>
+ /// Class for storing session specific PVS data.
+ /// </summary>
+@@ -110,6 +118,12 @@ internal sealed class PvsSession(ICommonSession session, ResizableMemoryRegion<P
+     /// </summary>
+     public GameTick LastReceivedAck;
+ 
++    // Arcane-Start: Track actual confirmation separately from the forced baseline.
++    public GameTick ConfirmedTick;
++    public GameTick ConfirmedAt;
++    public GameTick LastRecoveryFrom;
++    // Arcane-End
++
+     /// <summary>
+     /// Start tick for the time window of data that has to be sent to this player.
+     /// </summary>
+@@ -137,10 +151,7 @@ internal sealed class PvsSession(ICommonSession session, ResizableMemoryRegion<P
+     /// </summary>
+     public MemoryStream? StateStream;
+ 
+-    /// <summary>
+-    /// Whether we should force reliable sending of the <see cref="MsgState"/>.
+-    /// </summary>
+-    public bool ForceSendReliably { get; set; }
++    public PvsDelivery Delivery; // Arcane: Delivery chosen before handing the state to the send job.
+ 
+     /// <summary>
+     /// Clears all stored game state data. This should only be used after the game state has been serialized.
+diff --git a/Robust.Server/GameStates/PvsSystem.Ack.cs b/Robust.Server/GameStates/PvsSystem.Ack.cs
+index 94cebf6c9eb03cca2606097264575e0051482280..9c300df2b5a9a0c1865dc1f01b5fd4bb996b3fa4 100644
+--- a/Robust.Server/GameStates/PvsSystem.Ack.cs
++++ b/Robust.Server/GameStates/PvsSystem.Ack.cs
+@@ -22,20 +22,34 @@ internal sealed partial class PvsSystem
+     /// </summary>
+     private void OnClientAck(ICommonSession session, GameTick ackedTick)
+     {
+-        DebugTools.Assert(ackedTick < _gameTiming.CurTick);
+         if (!PlayerData.TryGetValue(session, out var sessionData))
+             return;
+ 
+         lock (PendingAcks)
+         {
+-            if (ackedTick <= sessionData.LastReceivedAck)
+-                return;
+-
+-            sessionData.LastReceivedAck = ackedTick;
+-            PendingAcks.Add(session);
++            if (TryAdvanceAck(sessionData, ackedTick, _gameTiming.CurTick)) // Arcane
++                PendingAcks.Add(session);
+         }
+     }
+ 
++    // Arcane-Start
++    private static bool TryAdvanceAck(PvsSession session, GameTick ack, GameTick now)
++    {
++        if (ack <= session.ConfirmedTick || ack < session.LastReceivedAck || ack >= now)
++            return false;
++
++        session.ConfirmedTick = ack;
++        session.ConfirmedAt = now;
++
++        // A real ACK for a forced baseline confirms it without reprocessing its history.
++        if (ack == session.LastReceivedAck)
++            return false;
++
++        session.LastReceivedAck = ack;
++        return true;
++    }
++    // Arcane-End
++
+     /// <summary>
+     ///     Processes queued client acks in parallel
+     /// </summary>
+@@ -118,16 +132,19 @@ internal sealed partial class PvsSystem
+         {
+             var (overflowTick, overflowEnts) = session.Overflow.Value;
+             session.Overflow = null;
+-            ackedEnts = overflowEnts;
+-
+-            // Even though the acked tick might be newer, we have no guarantee that the client received the cached tick,
+-            // so discard it unless they happen to be equal.
+-            if (overflowTick != ackedTick)
++            // Arcane-Edit-Start: An obsolete overflow entry must not hide an exact match in sent history
++            if (overflowTick == ackedTick)
++            {
++                ackedEnts = overflowEnts;
++            }
++            else
+             {
+                 _entDataListPool.Return(overflowEnts);
+                 DebugTools.Assert(!session.PreviouslySent.Values.Contains(overflowEnts));
+-                return;
++                if (!session.PreviouslySent.TryGetValue(ackedTick, out ackedEnts))
++                    return;
+             }
++            // Arcane-Edit-End
+         }
+         else if (!session.PreviouslySent.TryGetValue(ackedTick, out ackedEnts))
+             return;
+diff --git a/Robust.Server/GameStates/PvsSystem.Send.cs b/Robust.Server/GameStates/PvsSystem.Send.cs
+index e95ccaa3ff8af595009e79f99b0039c1af366e60..842450de81e032ee9dbccc0dd59565310e7d32ee 100644
+--- a/Robust.Server/GameStates/PvsSystem.Send.cs
++++ b/Robust.Server/GameStates/PvsSystem.Send.cs
+@@ -46,7 +46,7 @@ internal sealed partial class PvsSystem
+             var msg = new MsgState
+             {
+                 StateStream = stateStream,
+-                ForceSendReliably = data.ForceSendReliably,
++                ForceSendReliably = data.Delivery != PvsDelivery.Unreliable, // Arcane
+                 CompressionContext = ctx
+             };
+ 
+@@ -54,6 +54,14 @@ internal sealed partial class PvsSystem
+             // The channel can disconnect between our check and the network manager's check.
+             if (msg.HasWritten && msg.ShouldSendReliably())
+             {
++                // Arcane-Start: Count the recovery attempt without acknowledging an unconfirmed state.
++                if (data.Delivery == PvsDelivery.ReliableRecovery)
++                {
++                    data.LastRecoveryFrom = data.FromTick;
++                    return;
++                }
++                // Arcane-End
++
+                 // Previously we pretty much always sent states reliably (due to size) which means any lost
+                 // fragments meant the client choked as we have already assumed the lastreceivedack works so we had to wait
+                 // for that one fragment to arrive.
+diff --git a/Robust.Server/GameStates/PvsSystem.Session.cs b/Robust.Server/GameStates/PvsSystem.Session.cs
+index d184ea604a82754c01e7556034daecfe4822de93..334ba3caadedfa9fa07ea734cd6ae6e57079fd77 100644
+--- a/Robust.Server/GameStates/PvsSystem.Session.cs
++++ b/Robust.Server/GameStates/PvsSystem.Session.cs
+@@ -58,12 +58,33 @@ internal sealed partial class PvsSystem
+             session.PlayerStates,
+             _deletedEntities);
+ 
+-        session.ForceSendReliably = session.RequestedFull
+-                                          || _gameTiming.CurTick > session.LastReceivedAck + (uint) ForceAckThreshold;
++        session.Delivery = SelectDelivery(session, _gameTiming.CurTick, _gameTiming.TickRate, ForceAckThreshold); // Arcane
+ 
+         return state;
+     }
+ 
++    // Arcane-Start: Bounded early recovery adapted from cmss13-devs/RobustToolbox@8942df14d3ff7a986a8132fd8f6c493b482f16a8.
++    private static PvsDelivery SelectDelivery(PvsSession session, GameTick now, ushort tickRate, int forceThreshold)
++    {
++        if (session.RequestedFull || now > session.LastReceivedAck + (uint) forceThreshold)
++            return PvsDelivery.Forced;
++
++        if (session.ConfirmedTick != session.LastReceivedAck || session.LastRecoveryFrom == session.LastReceivedAck)
++            return PvsDelivery.Unreliable;
++
++        // Allow one measured round trip and about a sixth of a second without ACK progress.
++        var grace = (uint) Math.Max(2, (tickRate + 5) / 6);
++        var ping = session.Channel.Ping;
++        if (ping < 0 || now < session.ConfirmedAt + grace)
++            return PvsDelivery.Unreliable;
++
++        var roundTrip = (uint) ((ping * tickRate + 999) / 1000);
++        return now >= session.ConfirmedTick + roundTrip + grace
++            ? PvsDelivery.ReliableRecovery
++            : PvsDelivery.Unreliable;
++    }
++    // Arcane-End
++
+     private void UpdateSession(PvsSession session)
+     {
+         DebugTools.AssertEqual(session.LeftView.Count, 0);
